@@ -57,10 +57,16 @@ export function dayBucket(at: number) {
 // collapse those into one event without merging unrelated news, and quantities
 // such as prices stay in the key so a changed price is a different event.
 export function eventKey(domain: string, title: string, at: number) {
+  // A published version names its own event, whichever feed reported it: a GitHub
+  // release "v7.80.0" and the package registry's "openai 7.80.0" are one launch.
+  const version = title.match(/\bv?(\d+(?:\.\d+){1,3})\b/)?.[1];
   const tokens = title
     .toLowerCase()
     .split(/[^a-z0-9]+/)
     .filter((token) => token && !filler.has(token) && (token.length > 2 || /\d/.test(token)));
-  const canonical = [...new Set(tokens)].sort().slice(0, 8).join(" ") || title.toLowerCase().trim();
+  const canonical =
+    (version ? "version " + version : "") ||
+    [...new Set(tokens)].sort().slice(0, 8).join(" ") ||
+    title.toLowerCase().trim();
   return "evt_" + digest([domain, String(dayBucket(at)), canonical].join("|")).slice(0, 16);
 }

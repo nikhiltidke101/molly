@@ -56,6 +56,9 @@ test("one launch collapses to one event key across sources, days and relevance",
     eventKey("usepylon.com", "Pro · $42/month", at),
     eventKey("usepylon.com", "Pro · $52/month", at),
   );
+  // The same release reported by GitHub and by the package registry is one event.
+  assert.equal(eventKey("openai.com", "v7.80.0", at), eventKey("openai.com", "openai 7.80.0", at));
+  assert.notEqual(eventKey("openai.com", "v7.80.0", at), eventKey("openai.com", "v7.79.0", at));
   assert.equal(dayBucket(at), dayBucket(at + 3_600_000));
   assert.notEqual(dayBucket(at), dayBucket(at + 26 * 3_600_000));
 });
