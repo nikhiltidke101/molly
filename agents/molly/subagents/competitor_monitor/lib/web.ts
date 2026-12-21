@@ -102,7 +102,9 @@ async function fetchText(input: string, kind: Kind, record?: (request: HttpReque
     throw new PageError("This endpoint is not on the allow-list of JSON providers.");
   }
   const signal = AbortSignal.timeout(12_000);
-  const limit = kind === "json" ? 6_000_000 : 3_000_000;
+  // A job board with full descriptions, an npm packument or a big filer's
+  // submissions file is larger than any page Molly reads.
+  const limit = kind === "json" ? 12_000_000 : 3_000_000;
   for (let redirects = 0; redirects <= 4; redirects++) {
     // Redirect destinations can contain signed query strings. Keep only the public path.
     const trace: HttpRequest = {
