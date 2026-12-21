@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 240" fill="none">
+<defs>
+  <pattern id="grid" width="42" height="21" patternUnits="userSpaceOnUse"><path d="M0 0l42 21m0-21L0 21" stroke="#e9ac85" stroke-width=".7"/></pattern>
+  <radialGradient id="fade"><stop offset=".25" stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient>
+  <mask id="floor"><ellipse cx="242" cy="178" rx="245" ry="85" fill="url(#fade)"/></mask>
+  <pattern id="hatch" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M0 4L4 0" stroke="#a9451e" stroke-width=".9"/></pattern>
+  <g id="spark"><path d="M0-7Q1 0 6 0Q1 1 0 7Q-1 1-6 0Q-1 0 0-7Z" fill="#ff6829"/></g>
+  <g id="paper">
+    <path d="M0 0h30l10 10v43H0z" fill="#ff9a5d" transform="translate(3 3)"/>
+    <path d="M0 0h30l10 10v43H0z" fill="#fffdf5"/>
+    <path d="M30 0v10h10zM7 9h14v5H7z" fill="#ff6432"/>
+    <path d="M7 22h25M7 28h25M7 34h18M7 40h22" stroke-width="1.3"/>
+  </g>
+</defs>
+<rect width="480" height="240" fill="url(#grid)" mask="url(#floor)"/>
+<g stroke="#69351e" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M71 171l131-32 192 33-129 53z" fill="#ffc49a" stroke="none" opacity=".55"/>
+  <path d="M141 176l76-27 136 31-82 35z" fill="url(#hatch)" opacity=".5" stroke="none"/>
+  <path d="M105 112q15 35 44 22c25-11-13-21-8 3q4 19 26 23m161-15q35-4 41-29c7-34-33 2-1 6q24 3 29-31" stroke-dasharray="3 5" stroke-width="1.25"/>
+  <g stroke="#e3a278" stroke-width="1.15"><path d="M24 112h50m-37-5h9c0-8 9-10 14-6 2-10 17-12 19-2m44-58h44m-38-6h3c1-7 10-9 14-4 5-9 18-9 23 1h14M358 140h57m-33-6c1-8 13-10 16-4 5-8 15-6 18 4h13"/></g>
+  <!-- Receiver base -->
+  <path d="M160 158l90 24v29l-90-25z" fill="#ffb17a"/>
+  <path d="M250 182l73-23v28l-73 24z" fill="#ff783d"/>
+  <path d="M250 182l73-23v28l-73 24z" fill="url(#hatch)"/>
+  <path d="M160 158l68-23 95 24-73 23Z" fill="#fff2d7"/>
+  <g transform="translate(169 166) skewY(15)">
+    <path d="M0 0v14M5 0v14M10 0v14M15 0v14M20 0v14M25 0v14"/>
+    <circle cx="49" cy="7" r="3.7" fill="#fff8ec"/>
+    <circle cx="63" cy="7" r="3.7" fill="#ff5c1b"/>
+  </g>
+  <path d="M183 152v7c0 17 105 17 105 0v-7" fill="#fa7233"/>
+  <ellipse cx="235.5" cy="152" rx="52.5" ry="12" fill="#ffc397"/>
+  <path d="M210 153l12-48 32 5 11 43q-30 11-55 0" fill="#ff995f"/>
+  <path d="M210 153l12-48 14 5 4 47q-14 2-30-4" fill="#fff1d3"/>
+  <path d="M248 152l-8-41m14 39-8-39" stroke="#ae461b"/>
+  <!-- Parabolic dish -->
+  <g transform="translate(253 91) rotate(34)">
+    <path d="M-81 0C-70 91 70 91 81 0" fill="#ff793b"/>
+    <path d="M-81 0Q-64 67 9 68C-36 74-74 48-81 0" fill="url(#hatch)"/>
+    <path d="M-61 6Q-43 62-5 68M-29 19Q-21 61 0 68M19 20Q16 62 3 68M58 12Q45 56 5 68" stroke="#ad4219" stroke-width="1.3"/>
+    <path d="M-77 15Q-38 60 75 17" stroke="#ad4219"/>
+    <ellipse rx="84" ry="30" fill="#ffb17d"/>
+    <ellipse cy="-3" rx="84" ry="30" fill="#fff8e7"/>
+    <ellipse cy="-3" rx="77" ry="25" fill="#ffbc86"/>
+    <path d="M-76-7Q-37-35 7-27Q48-26 76-6Q63-13 40-12Q-17-21-76-7" fill="url(#hatch)" stroke="none"/>
+    <ellipse cy="3" rx="44" ry="14" fill="#ffdfb9"/>
+    <path d="M-68 8L0-52 68 8M-60 12L0-46 61 12" stroke-width="2.2"/>
+    <path d="M-4-51L-8 7q8 5 16 0L4-51z" fill="#fff4df"/>
+    <path d="M-11-56v10q10 10 22 0v-10" fill="#ff6a26"/>
+    <ellipse cy="-56" rx="11" ry="5" fill="#ffba86"/>
+    <path d="M-13-67Q0-82 13-67M-22-75Q0-99 22-75M-31-82Q0-116 31-82" stroke="#f05c22" stroke-width="3.5"/>
+  </g>
+  <use href="#paper" transform="translate(75 63) rotate(-13)"/>
+  <use href="#paper" transform="translate(391 40) rotate(17) scale(.86)"/>
+  <g transform="translate(336 167) skewY(13)">
+    <rect x="3" y="3" width="57" height="37" rx="4" fill="#ff6930"/>
+    <rect width="57" height="37" rx="4" fill="#fff9e8"/>
+    <path d="M7 30h43M10 30v-8h7v8m8 0V15h7v15m8 0V8h7v22" fill="#ff8344"/>
+  </g>
+  <use href="#spark" x="58" y="47"/><use href="#spark" x="148" y="91"/><use href="#spark" x="132" y="181"/><use href="#spark" x="238" y="30"/><use href="#spark" x="351" y="67"/><use href="#spark" x="431" y="110"/>
+</g></svg>

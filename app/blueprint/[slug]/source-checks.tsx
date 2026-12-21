@@ -1,0 +1,216 @@
+"use client";
+
+import { useState } from "react";
+import { ArrowUpRight, ChevronRight, CircleAlert, Search } from "lucide-react";
+import type { HttpRequest, SourceCheck } from "@/lib/trace";
+import { duration } from "../../format";
+
+function hasError(check: SourceCheck) {
+  return check.outcomes.some((outcome) => outcome.error);
+}
+
+function hasSignals(check: SourceCheck) {
+  return check.outcomes.some((outcome) => outcome.items.length > 0);
+}
+
+function clock(ms: number) {
+  return new Date(ms).toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata" });
+}
+
+function count(n: number, noun: string) {
+  return n + " " + noun + (n === 1 ? "" : "s");
+}
+
+function Request({ request }: { request: HttpRequest }) {
+  return (
+    <div className="request">
+      <div>
+        <code>
+          {request.method} {request.url}
+        </code>
+        <small>
+          {clock(request.startedAt)} IST · {duration(request.durationMs)}
+          {request.bytes !== undefined && " · " + request.bytes.toLocaleString("en-US") + " bytes"}
+        </small>
+        {request.error && <small className="trace-error">{request.error}</small>}
+      </div>
+      <span className={"badge " + (request.error ? "failed" : request.status === 200 ? "complete" : "")}>
+        {request.status ?? "No response"}
+      </span>
+    </div>
+  );
+}
+
+function Details({ check, period }: { check: SourceCheck; period?: string }) {
+  const requests = check.requests ?? [];
+  return (
+    <div className="operations">
+      {requests.length > 0 && (
+        <div>
+          <strong>Fetch</strong>
+          {requests.map((request, i) => (
+            <Request key={i} request={request} />
+          ))}
+        </div>
+      )}
+      {check.reader === "skipped" && <p>Skipped before sending a request.</p>}
+      {check.reader === "custom" && !requests.length && (
+        <p>Custom page reader · No HTTP requests recorded.</p>
+      )}
+      {check.outcomes.map(({ company, extracted, items, skipped, error }) => {
+        const excluded = skipped ? skipped.outside + skipped.undated + skipped.unrelated : 0;
+        const limited = (extracted ?? 0) - excluded - items.length;
+        return (
+          <div key={company}>
+            {check.outcomes.length > 1 && <strong>{company}</strong>}
+            {error && error !== requests.at(-1)?.error && <p className="trace-error">{error}</p>}
+            {extracted !== undefined && (
+              <p>
+                <strong>Extract</strong> · {count(extracted, "candidate")} from HTML
+              </p>
+            )}
+            {skipped && (
+              <p>
+                <strong>Filter</strong>
+                {period && " · " + period}
+                {" · "}
+                {skipped.outside} outside window · {skipped.undated} without a reliable date
+                {!!skipped.unrelated && " · " + skipped.unrelated + " other posts"}
+                {limited > 0 && " · " + limited + " removed by limits or deduplication"}
+              </p>
+            )}
+            {!error && (
+              <p>
+                <strong>Result</strong> · {count(items.length, "signal")}
+              </p>
+            )}
+            {items.map((item, i) => (
+              <a key={i} href={item.url} rel="noreferrer" target="_blank">
+                {item.title} <ArrowUpRight />
+                {item.date && <small>{item.date}</small>}
+              </a>
+            ))}
+          </div>
+        );
+      })}
+      <a className="open-source" href={"https://" + check.site} rel="noreferrer" target="_blank">
+        Open source <ArrowUpRight />
+      </a>
+    </div>
+  );
+}
+
+function SourceRow({ check, period }: { check: SourceCheck; period?: string }) {
+  const [open, setOpen] = useState(false);
+  const requests = check.requests ?? [];
+  const last = requests.at(-1);
+  const action = last
+    ? last.method + " " + (last.status ?? "failed")
+    : check.reader === "skipped"
+      ? "Skipped"
+      : check.reader === "custom"
+        ? "Reader"
+        : "Source";
+  return (
+    <details className="source" onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>
+        <ChevronRight />
+        <span className={"badge method " + (hasError(check) ? "partial" : last ? "complete" : "")}>
+          {action}
+        </span>
+        <span className="source-label">
+          {check.site}
+          {requests.length > 1 && <span className="redirects"> · {count(requests.length, "request")}</span>}
+          {check.outcomes.map((o) => (
+            <small key={o.company}>
+              {o.company} ·{" "}
+              {o.error ?? (
+                <>
+                  {o.baseline !== undefined && (o.baseline ? "Baseline · " : "Compared · ")}
+                  {count(o.items.length, "signal")}
+                </>
+              )}
+            </small>
+          ))}
+        </span>
+        {check.startedAt !== undefined && (
+          <small className="timing">
+            {clock(check.startedAt)}
+            {check.durationMs !== undefined && <span>{duration(check.durationMs)}</span>}
+          </small>
+        )}
+      </summary>
+      {open && <Details check={check} period={period} />}
+    </details>
+  );
+}
+
+export function SourceChecks({
+  checks,
+  step,
+  period,
+}: {
+  checks: SourceCheck[];
+  step?: string;
+  period?: string;
+}) {
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<"signals" | "issues">();
+  const issues = checks.filter(hasError);
+  const hits = checks.filter(hasSignals);
+  const term = query.trim().toLowerCase();
+  const visible = filter === "issues" ? issues : filter === "signals" ? hits : checks;
+  const matches = term
+    ? visible.filter(({ site, outcomes, requests }) =>
+        [
+          site,
+          ...outcomes.map((o) => o.company),
+          ...(requests ?? []).map((r) => r.method + " " + r.status + " " + r.url),
+        ].some((s) => s.toLowerCase().includes(term)),
+      )
+    : visible;
+  return (
+    <section className="source-checks">
+      {step && <small>{step}</small>}
+      <div className="row">
+        <h3>
+          Source checks <span className="count">{checks.length}</span>
+        </h3>
+        <div className="check-filters">
+          {hits.length > 0 && (
+            <button
+              className="issue-toggle hits"
+              aria-pressed={filter === "signals"}
+              onClick={() => setFilter(filter === "signals" ? undefined : "signals")}
+            >
+              {hits.length} with signals
+            </button>
+          )}
+          {issues.length > 0 && (
+            <button
+              className="issue-toggle"
+              aria-pressed={filter === "issues"}
+              onClick={() => setFilter(filter === "issues" ? undefined : "issues")}
+            >
+              <CircleAlert /> {issues.length} unavailable
+            </button>
+          )}
+        </div>
+      </div>
+      <label className="search">
+        <Search />
+        <input
+          type="search"
+          aria-label="Filter sources"
+          placeholder="Filter by company, URL or HTTP status"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      </label>
+      {!matches.length && <p className="empty">No sources match this filter.</p>}
+      {matches.map((check) => (
+        <SourceRow key={check.site} check={check} period={period} />
+      ))}
+    </section>
+  );
+}

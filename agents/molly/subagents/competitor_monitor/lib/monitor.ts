@@ -1,0 +1,158 @@
+import { setTimeout as pause } from "node:timers/promises";
+import { z } from "zod";
+import type { Company, Report, Source } from "../../../../../lib/report";
+import type { HttpRequest, SourceCheck, ToolCall } from "../../../../../lib/trace";
+import {
+  watchlistArtifact,
+  watchlistCounts,
+  WatchlistError,
+  type Watchlist,
+} from "../../../../../lib/watchlist";
+import { reportWindow, type ReportWindow } from "../../../../../lib/window";
+import { readWatchlist } from "../tools/read_watchlist";
+import { recentUpdates } from "./dates";
+import { channel } from "./channel";
+import { extract, type Observation } from "./extract";
+import { PageError, readPage } from "./web";
+
+export const optionsSchema = z.strictObject({
+  signalsPerPage: z.int().min(1).max(12).default(3),
+});
+
+export function compare(site: string, items: Observation[], previous?: Source): Source {
+  return {
+    site,
+    baseline: !previous,
+    items: items.map((item) => ({
+      ...item,
+      changed: !previous?.items.some((old) => old.title === item.title && old.url === item.url),
+    })),
+  };
+}
+
+type MonitorOptions = {
+  history?: Report[];
+  read?: typeof readPage;
+  options?: z.input<typeof optionsSchema>;
+  window?: ReportWindow;
+  checks?: SourceCheck[];
+  recordTool?: (call: ToolCall, companies?: string[]) => void;
+};
+
+export async function monitor(context: MonitorOptions = {}) {
+  const call = { name: "read_watchlist" as const, artifact: watchlistArtifact, startedAt: Date.now() };
+  let entries: Watchlist;
+  try {
+    entries = readWatchlist.execute();
+  } catch (error) {
+    context.recordTool?.({
+      ...call,
+      finishedAt: Date.now(),
+      error: error instanceof WatchlistError ? error.message : "Could not read the watchlist.",
+    });
+    throw error;
+  }
+  context.recordTool?.(
+    { ...call, finishedAt: Date.now(), result: watchlistCounts(entries) },
+    entries.map((entry) => entry.name),
+  );
+  return scanWatchlist(entries, context);
+}
+
+export async function scanWatchlist(
+  selected: Watchlist,
+  { history = [], read = readPage, options = {}, window = reportWindow(), checks }: MonitorOptions = {},
+): Promise<Company[]> {
+  const { signalsPerPage } = optionsSchema.parse(options);
+  const findings: Company[] = selected.map((c) => ({ name: c.name, own: !!c.own, sources: [] }));
+  // The same publisher can be on multiple watchlists. Fetch it only once.
+  const targets = new Map<string, Company[]>();
+  const byCompany = selected.map((c) => [
+    ...new Set([...c.pages, ...c.x.map((handle) => "x.com/" + handle)]),
+  ]);
+  for (const [index, pages] of byCompany.entries()) {
+    for (const site of pages) targets.set(site, [...(targets.get(site) ?? []), findings[index]]);
+  }
+  const sites = [...targets.keys()];
+  const web = sites.filter((site) => channel(site) !== "X");
+  const social = sites.filter((site) => channel(site) === "X");
+  let rateLimited = false;
+  async function scan(queue: string[]) {
+    while (queue.length) {
+      const site = queue.shift()!;
+      const startedAt = Date.now();
+      const socialSource = queue === social;
+      const requests: HttpRequest[] = [];
+      const check: SourceCheck = {
+        site,
+        startedAt,
+        requests,
+        reader: socialSource && rateLimited ? "skipped" : read === readPage ? "http" : "custom",
+        outcomes: [],
+      };
+      checks?.push(check);
+      let page;
+      let fetchError;
+      try {
+        if (check.reader === "skipped") throw new PageError("Skipped after X rate limit.");
+        page = await read(site, (request) => requests.push(request));
+      } catch (e) {
+        fetchError = e instanceof PageError ? e.message : "Page unavailable or request timed out.";
+        if (socialSource && fetchError.includes("429")) rateLimited = true;
+      }
+      for (const company of targets.get(site)!) {
+        const previous = history
+          .map((r) =>
+            r.companies
+              .find((c) => c.name === company.name)
+              ?.sources.find((s) => s.site === site && !s.error),
+          )
+          .find(Boolean);
+        let items: Observation[] = [];
+        let extracted: number | undefined;
+        let skipped: Source["skipped"];
+        let error = fetchError;
+        try {
+          if (page) {
+            const limit = socialSource ? Math.min(2, signalsPerPage) : signalsPerPage;
+            const candidates = extract(company.name, site, page);
+            extracted = candidates.length;
+            ({ items, skipped } = recentUpdates(candidates, window, limit, socialSource));
+          }
+        } catch (e) {
+          error = e instanceof PageError ? e.message : "Could not read the page.";
+        }
+        const source = {
+          ...compare(site, items, previous),
+          error,
+          skipped,
+          startedAt,
+          durationMs: Date.now() - startedAt,
+        };
+        company.sources.push(source);
+        check.outcomes.push({ company: company.name, error, extracted, skipped, items: source.items });
+      }
+      check.durationMs = Date.now() - startedAt;
+      if (socialSource && !rateLimited && queue.length && read === readPage) await pause(800);
+    }
+  }
+
+  await Promise.all([scan(social), ...Array.from({ length: 5 }, () => scan(web))]);
+  for (const [index, company] of findings.entries()) {
+    const order = byCompany[index];
+    company.sources.sort((a, b) => order.indexOf(a.site) - order.indexOf(b.site));
+    // Redirect aliases and reposts should not inflate the report.
+    const titles = new Set<string>();
+    for (const source of company.sources) {
+      // Keep the same array in the trace and report after deduplication.
+      const distinct = source.items.filter((item) => {
+        const key = item.title.toLowerCase().replace(/[.!…]$/, "");
+        if (titles.has(key)) return false;
+        titles.add(key);
+        return true;
+      });
+      source.items.splice(0, source.items.length, ...distinct);
+    }
+  }
+  return findings;
+}

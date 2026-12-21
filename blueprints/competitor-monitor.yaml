@@ -1,0 +1,13 @@
+name: competitor-monitor
+version: 4
+input: artifacts/watchlist.json
+lookbackHours: 24
+schedule:
+  daily: "09:00"
+  timezone: Asia/Kolkata
+steps:
+  - agent: competitor_monitor
+    task: Use read_watchlist to load every company, then report releases and updates from the last 24 hours across their websites and X profiles.
+    options:
+      signalsPerPage: 3
+output: report.md

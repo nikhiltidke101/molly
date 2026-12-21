@@ -1,0 +1,70 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { z } from "zod";
+import { publicUrl } from "../agents/molly/subagents/competitor_monitor/lib/web";
+import { projectRoot } from "./paths";
+
+export const watchlistArtifact = "artifacts/watchlist.json";
+export class WatchlistError extends Error {}
+
+const page = z
+  .string()
+  .trim()
+  .refine((site) => {
+    if (site.includes("://") || /[?#\\]/.test(site)) return false;
+    try {
+      publicUrl(site);
+      return true;
+    } catch {
+      return false;
+    }
+  }, "Use a public site and path without a URL scheme, query or fragment.");
+
+const company = z
+  .strictObject({
+    name: z.string().trim().min(1),
+    own: z.boolean().optional(),
+    pages: z.array(page).default([]),
+    x: z.array(z.string().trim().regex(/^\w+$/, "Use an X handle without @.")).default([]),
+  })
+  .refine((c) => c.pages.length + c.x.length > 0, "Add at least one page or X handle.");
+
+const schema = z
+  .array(company)
+  .min(1, "Add at least one company.")
+  .refine(
+    (list) => new Set(list.map((c) => c.name.toLowerCase())).size === list.length,
+    "Company names must be unique.",
+  );
+
+export type Watchlist = z.infer<typeof schema>;
+
+export function loadWatchlist(): Watchlist {
+  let contents: string;
+  try {
+    contents = readFileSync(join(projectRoot(), watchlistArtifact), "utf8");
+  } catch {
+    throw new WatchlistError("Cannot read " + watchlistArtifact + ". Check that the file exists.");
+  }
+  let data: unknown;
+  try {
+    data = JSON.parse(contents);
+  } catch {
+    throw new WatchlistError(watchlistArtifact + " contains invalid JSON.");
+  }
+  const parsed = schema.safeParse(data);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    const field = issue.path.length ? " at " + issue.path.join(".") : "";
+    throw new WatchlistError("Invalid " + watchlistArtifact + field + ". " + issue.message);
+  }
+  return parsed.data;
+}
+
+export function watchlistCounts(entries: Watchlist) {
+  return {
+    companies: entries.length,
+    pages: new Set(entries.flatMap((c) => c.pages)).size,
+    profiles: new Set(entries.flatMap((c) => c.x)).size,
+  };
+}

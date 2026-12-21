@@ -39,3 +39,15 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Local report data and Eve runtime
+.molly/
+.eve/
+
+/agents/*/.output/
+/agents/*/node_modules/
+/agents/molly/schedules/generated/
+
+# Tool scratch
+.arkenos/
+.optimus/
