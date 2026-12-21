@@ -2,10 +2,18 @@ import { randomUUID } from "node:crypto";
 import { subagents, type PageReader } from "../agents/molly/lib/subagents";
 import { blueprint, type Blueprint } from "./blueprint";
 import { summary, type Report } from "./report";
-import { reportHistory, saveChecks, saveReport, saveRun, type Run } from "./store";
+import {
+  lastSuccessEnd,
+  recordSuccess,
+  reportHistory,
+  saveChecks,
+  saveReport,
+  saveRun,
+  type Run,
+} from "./store";
 import type { SourceCheck, Trigger } from "./trace";
 import { WatchlistError } from "./watchlist";
-import { reportWindow } from "./window";
+import { catchUpWindow } from "./window";
 
 type RunOptions = { read?: PageReader; trigger?: Trigger };
 
@@ -23,7 +31,8 @@ export async function runPlan(plan: Blueprint, { read, trigger = "direct" }: Run
     version: plan.version,
     steps: plan.steps.map(({ agent }) => ({ agent })),
   };
-  const window = reportWindow(run.at, plan.lookbackHours);
+  // Catch up from the last successful run instead of assuming a daily machine.
+  const window = catchUpWindow(lastSuccessEnd(plan.name), run.at, plan.lookbackHours);
   const report: Report = {
     window,
     id: run.id,
@@ -64,6 +73,7 @@ export async function runPlan(plan: Blueprint, { read, trigger = "direct" }: Run
       }
     }
     const document = saveReport(run, report);
+    recordSuccess(plan.name, window.end);
     return { report, markdown: document };
   } catch (error) {
     const failed = run.steps.find((step) => step.error);

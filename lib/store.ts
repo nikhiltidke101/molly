@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { migrate } from "./migrations";
 import { projectRoot } from "./paths";
 import { markdown, summary, type Report } from "./report";
 import type { SourceCheck, ToolCall, Trigger } from "./trace";
@@ -33,15 +34,13 @@ function withDatabase<T>(work: (db: DatabaseSync) => T) {
   mkdirSync(dir, { recursive: true });
   const db = new DatabaseSync(join(dir, "reports.sqlite"));
   try {
-    db.exec(`
-      PRAGMA busy_timeout=5000;
-      CREATE TABLE IF NOT EXISTS reports (id TEXT PRIMARY KEY, data TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, data TEXT NOT NULL, markdown TEXT);
-      CREATE TABLE IF NOT EXISTS source_checks (
-        run_id TEXT NOT NULL, step INTEGER NOT NULL, data TEXT NOT NULL,
-        PRIMARY KEY (run_id, step)
-      );
-    `);
+    db.exec("PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;");
+    try {
+      // A scheduler run can hold the file; keep the existing journal rather than
+      // failing the run. WAL is persistent once this succeeds.
+      db.exec("PRAGMA journal_mode=WAL");
+    } catch {}
+    migrate(db);
     // Index pre-trace snapshots once, preserving the original JSON and leaving unknown times unset.
     const legacy = db.prepare("SELECT data FROM reports WHERE id NOT IN (SELECT id FROM runs)").all();
     for (const row of legacy) {
@@ -124,6 +123,27 @@ export function reportHistory(blueprint: string): Report[] {
       )
       .all(blueprint)
       .map((row) => JSON.parse(String(row.data))),
+  );
+}
+
+// The watermark records the end of the window covered by the last successful run,
+// so a sleeping Mac catches up instead of silently dropping days.
+export function lastSuccessEnd(name: string) {
+  return withDatabase((db) => {
+    const row = db.prepare("SELECT last_success_end FROM watermarks WHERE name=?").get(name);
+    return row ? Number(row.last_success_end) : undefined;
+  });
+}
+
+export function recordSuccess(name: string, at: number) {
+  withDatabase((db) =>
+    db
+      .prepare(
+        `INSERT INTO watermarks (name, last_success_end, updated_at) VALUES (?, ?, ?)
+      ON CONFLICT(name) DO UPDATE SET last_success_end = excluded.last_success_end,
+        updated_at = excluded.updated_at`,
+      )
+      .run(name, at, Date.now()),
   );
 }
 
