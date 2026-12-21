@@ -95,7 +95,7 @@ export function recentUpdates(
   for (const { title: text, time, url } of recent) {
     const title = text.length > 155 ? text.slice(0, 152).replace(/\s+\S*$/, "") + "…" : text;
     if (items.some((other) => other.title === title)) continue;
-    items.push({ title, url, date: time.label ?? timestamp(time.at, time.dateOnly) });
+    items.push({ title, url, date: time.label ?? timestamp(time.at, time.dateOnly), at: time.at });
     if (items.length === limit) break;
   }
   return { items, skipped };

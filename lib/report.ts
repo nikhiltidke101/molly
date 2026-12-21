@@ -1,5 +1,16 @@
 import { timestamp, windowLabel, type ReportWindow } from "./window";
 
+// Identity is optional so reports written before Phase 0 stay readable.
+export type Item = {
+  title: string;
+  url: string;
+  date?: string;
+  changed: boolean;
+  id?: string;
+  event?: string;
+  hash?: string;
+  at?: number;
+};
 export type Source = {
   site: string;
   error?: string;
@@ -7,9 +18,9 @@ export type Source = {
   durationMs?: number;
   baseline: boolean;
   skipped?: { undated: number; outside: number; unrelated: number };
-  items: { title: string; url: string; date?: string; changed: boolean }[];
+  items: Item[];
 };
-export type Company = { name: string; own: boolean; sources: Source[] };
+export type Company = { name: string; own: boolean; domain?: string; sources: Source[] };
 export type Report = {
   window?: ReportWindow;
   id: string;

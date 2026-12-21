@@ -3,7 +3,7 @@ import { postTime } from "./dates";
 import { load } from "cheerio/slim";
 import { PageError } from "./web";
 
-export type Observation = { title: string; url: string; date?: string };
+export type Observation = { title: string; url: string; date?: string; at?: number };
 
 // A press aggregator mentioning another company is not evidence for this one.
 const mentions: Record<string, RegExp> = {

@@ -790,3 +790,43 @@ test("one timer runs both agents in order and saves a single trace and final rep
   assert.equal(runs().length, 1);
   assert.deepEqual(calls, ["competitor_monitor", "review"]);
 });
+
+test("one announcement on a changelog, a blog and in the press is one event", async () => {
+  const company = {
+    name: "Acme",
+    domain: "acme.com",
+    own: false,
+    x: [],
+    pages: ["acme.com/changelog", "acme.com/press"],
+  };
+  const announcement = (href: string, title: string) =>
+    `<article><time datetime="${new Date(Date.now() - 3_600_000).toISOString()}"></time><h2><a href="${href}">${title}</a></h2></article>`;
+  const [found] = await scanWatchlist([company], {
+    read: async (site) =>
+      page(
+        site.endsWith("/press")
+          ? announcement("/press/acme", "External sharing is here")
+          : announcement("/changelog/acme", "Introducing external sharing"),
+      ),
+  });
+  const items = found.sources.flatMap((source) => source.items);
+  assert.equal(items.length, 1);
+  assert.equal(items[0].title, "Introducing external sharing");
+  assert.match(items[0].id!, /^sig_[0-9a-f]{24}$/);
+  assert.match(items[0].event!, /^evt_[0-9a-f]{16}$/);
+  assert.equal(summary({ companies: [found], id: "example", at: 0, version: 1 }).count, 1);
+});
+
+test("two runs over unchanged pages produce the same signal IDs", async (t) => {
+  temporaryDatabase(t, [
+    { name: "Acme", domain: "acme.com", own: false, x: [], pages: ["acme.com/changelog"] },
+  ]);
+  const read = async () => page(recent("New team controls") + recent("Workspace settings"));
+  const first = await generateReport(read);
+  const second = await generateReport(read);
+  const ids = (report: typeof first) => report.companies[0].sources[0].items.map((item) => item.id);
+  assert.equal(ids(first).length, 2);
+  assert.deepEqual(ids(second), ids(first));
+  assert.equal(second.companies[0].sources[0].items.every((item) => !item.changed), true);
+  assert.equal(first.companies[0].domain, "acme.com");
+});

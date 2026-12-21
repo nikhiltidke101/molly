@@ -2,7 +2,9 @@ import { setTimeout as pause } from "node:timers/promises";
 import { z } from "zod";
 import type { Company, Report, Source } from "../../../../../lib/report";
 import type { HttpRequest, SourceCheck, ToolCall } from "../../../../../lib/trace";
+import { contentHash, eventKey, normalizeUrl, signalId } from "../../../../../lib/identity";
 import {
+  companyDomain,
   watchlistArtifact,
   watchlistCounts,
   WatchlistError,
@@ -19,14 +21,30 @@ export const optionsSchema = z.strictObject({
   signalsPerPage: z.int().min(1).max(12).default(3),
 });
 
-export function compare(site: string, items: Observation[], previous?: Source): Source {
+// A signal is identified by its page plus the hash of what that page said, so an
+// unchanged item keeps its ID and a rewritten one gets a new ID on the same page.
+export function compare(
+  site: string,
+  items: Observation[],
+  previous?: Source,
+  { domain = site.split("/")[0], at = Date.now() }: { domain?: string; at?: number } = {},
+): Source {
+  const seen = previous?.items ?? [];
   return {
     site,
     baseline: !previous,
-    items: items.map((item) => ({
-      ...item,
-      changed: !previous?.items.some((old) => old.title === item.title && old.url === item.url),
-    })),
+    items: items.map((item) => {
+      const hash = contentHash(item.title);
+      const published = item.at ?? at;
+      const prior = seen.find((old) => normalizeUrl(old.url) === normalizeUrl(item.url));
+      return {
+        ...item,
+        changed: previous ? (prior ? (prior.hash ? prior.hash !== hash : prior.title !== item.title) : true) : true,
+        id: signalId(domain, item.url, hash),
+        hash,
+        event: eventKey(domain, item.title, published),
+      };
+    }),
   };
 }
 
@@ -64,7 +82,12 @@ export async function scanWatchlist(
   { history = [], read = readPage, options = {}, window = reportWindow(), checks }: MonitorOptions = {},
 ): Promise<Company[]> {
   const { signalsPerPage } = optionsSchema.parse(options);
-  const findings: Company[] = selected.map((c) => ({ name: c.name, own: !!c.own, sources: [] }));
+  const findings: Company[] = selected.map((c) => ({
+    name: c.name,
+    own: !!c.own,
+    domain: companyDomain(c),
+    sources: [],
+  }));
   // The same publisher can be on multiple watchlists. Fetch it only once.
   const targets = new Map<string, Company[]>();
   const byCompany = selected.map((c) => [
@@ -123,7 +146,7 @@ export async function scanWatchlist(
           error = e instanceof PageError ? e.message : "Could not read the page.";
         }
         const source = {
-          ...compare(site, items, previous),
+          ...compare(site, items, previous, { domain: company.domain, at: window.end }),
           error,
           skipped,
           startedAt,
@@ -141,14 +164,16 @@ export async function scanWatchlist(
   for (const [index, company] of findings.entries()) {
     const order = byCompany[index];
     company.sources.sort((a, b) => order.indexOf(a.site) - order.indexOf(b.site));
-    // Redirect aliases and reposts should not inflate the report.
-    const titles = new Set<string>();
+    // One real event can surface on a changelog, a blog and in the press. The
+    // event key collapses those into the first source that reported it, while
+    // redirect aliases and reposts of the same page still dedupe on identity.
+    const events = new Set<string>();
     for (const source of company.sources) {
       // Keep the same array in the trace and report after deduplication.
       const distinct = source.items.filter((item) => {
-        const key = item.title.toLowerCase().replace(/[.!…]$/, "");
-        if (titles.has(key)) return false;
-        titles.add(key);
+        const event = item.event ?? item.title.toLowerCase().replace(/[.!…]$/, "");
+        if (events.has(event)) return false;
+        events.add(event);
         return true;
       });
       source.items.splice(0, source.items.length, ...distinct);

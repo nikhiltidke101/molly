@@ -20,9 +20,21 @@ const page = z
     }
   }, "Use a public site and path without a URL scheme, query or fragment.");
 
+// Every signal carries the company's own domain so identity never depends on the
+// site the item was found on.
+const domain = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(
+    /^(?!-)[a-z0-9-]+(?:\.[a-z0-9-]+)+$/,
+    "Use the company's bare domain, for example example.com.",
+  );
+
 const company = z
   .strictObject({
     name: z.string().trim().min(1),
+    domain: domain.optional(),
     own: z.boolean().optional(),
     pages: z.array(page).default([]),
     x: z.array(z.string().trim().regex(/^\w+$/, "Use an X handle without @.")).default([]),
@@ -59,6 +71,14 @@ export function loadWatchlist(): Watchlist {
     throw new WatchlistError("Invalid " + watchlistArtifact + field + ". " + issue.message);
   }
   return parsed.data;
+}
+
+// Older artifacts predate the explicit domain; the first page's host is the seed.
+export function companyDomain(entry: Watchlist[number]) {
+  if (entry.domain) return entry.domain;
+  const [page] = entry.pages;
+  if (page) return page.split("/")[0].toLowerCase().replace(/^www\./, "");
+  return "x.com/" + (entry.x[0] ?? "").toLowerCase();
 }
 
 export function watchlistCounts(entries: Watchlist) {
