@@ -33,6 +33,7 @@ export type SourceCheck = {
     error?: string;
     extracted?: number;
     skipped?: Source["skipped"];
+    content?: { changed: boolean; added: number; removed: number };
     items: Source["items"];
     baseline?: boolean;
   }[];

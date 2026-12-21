@@ -57,7 +57,7 @@ function Details({ check, period }: { check: SourceCheck; period?: string }) {
       {check.reader === "custom" && !requests.length && (
         <p>Custom page reader · No HTTP requests recorded.</p>
       )}
-      {check.outcomes.map(({ company, extracted, items, skipped, error }) => {
+      {check.outcomes.map(({ company, extracted, items, skipped, content, error }) => {
         const excluded = skipped ? skipped.outside + skipped.undated + skipped.unrelated : 0;
         const limited = (extracted ?? 0) - excluded - items.length;
         return (
@@ -67,6 +67,14 @@ function Details({ check, period }: { check: SourceCheck; period?: string }) {
             {extracted !== undefined && (
               <p>
                 <strong>Extract</strong> · {count(extracted, "candidate")} from HTML
+              </p>
+            )}
+            {content && (
+              <p>
+                <strong>Page text</strong> ·{" "}
+                {content.changed
+                  ? content.added + " added · " + content.removed + " removed"
+                  : "unchanged"}
               </p>
             )}
             {skipped && (

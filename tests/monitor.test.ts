@@ -830,3 +830,35 @@ test("two runs over unchanged pages produce the same signal IDs", async (t) => {
   assert.equal(second.companies[0].sources[0].items.every((item) => !item.changed), true);
   assert.equal(first.companies[0].domain, "acme.com");
 });
+
+test("a rewritten pricing page registers as a change even without a new item", async (t) => {
+  temporaryDatabase(t, [
+    { name: "Acme", domain: "acme.com", own: false, x: [], pages: ["acme.com/pricing"] },
+  ]);
+  const pricing = (extra: string) =>
+    page("<h2>Pro plan</h2><p>$42/month for every seat</p>" + extra);
+  const first = await generateReport(async () => pricing(""));
+  const baseline = first.companies[0].sources[0];
+  assert.equal(baseline.content?.changed, false);
+  assert.equal(baseline.content?.diff, undefined);
+  // Prices carry no publication date, so before content diffing they were dropped.
+  assert.deepEqual(baseline.items, []);
+
+  const volume = "Teams above five hundred seats can request custom volume pricing.";
+  const rewritten = await generateReport(async () => pricing("<h2>Volume pricing</h2><p>" + volume + "</p>"));
+  const source = rewritten.companies[0].sources[0];
+  assert.equal(source.content?.changed, true);
+  assert.deepEqual(source.content?.diff?.added, [volume]);
+  assert.deepEqual(
+    source.items.map((item) => item.title),
+    [volume],
+  );
+  assert.equal(summary(rewritten).count, 1);
+  assert.match(markdown(rewritten), /Teams above five hundred seats/);
+
+  // The same rewrite seen again is not a second change.
+  const repeated = await generateReport(async () => pricing("<h2>Volume pricing</h2><p>" + volume + "</p>"));
+  assert.equal(repeated.companies[0].sources[0].content?.changed, false);
+  assert.equal(repeated.companies[0].sources[0].items.length, 0);
+  assert.equal(summary(repeated).count, 0);
+});

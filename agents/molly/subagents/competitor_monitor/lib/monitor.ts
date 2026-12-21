@@ -2,6 +2,7 @@ import { setTimeout as pause } from "node:timers/promises";
 import { z } from "zod";
 import type { Company, Report, Source } from "../../../../../lib/report";
 import type { HttpRequest, SourceCheck, ToolCall } from "../../../../../lib/trace";
+import { pageContent, textDiff } from "../../../../../lib/content";
 import { contentHash, eventKey, normalizeUrl, signalId } from "../../../../../lib/identity";
 import {
   companyDomain,
@@ -123,6 +124,9 @@ export async function scanWatchlist(
         fetchError = e instanceof PageError ? e.message : "Page unavailable or request timed out.";
         if (socialSource && fetchError.includes("429")) rateLimited = true;
       }
+      // Changelog, docs and pricing pages are also compared as readable text.
+      const kind = channel(site);
+      const content = page && (kind === "Pricing" || kind === "Product") ? pageContent(page.html) : undefined;
       for (const company of targets.get(site)!) {
         const previous = history
           .map((r) =>
@@ -145,15 +149,44 @@ export async function scanWatchlist(
         } catch (e) {
           error = e instanceof PageError ? e.message : "Could not read the page.";
         }
-        const source = {
-          ...compare(site, items, previous, { domain: company.domain, at: window.end }),
+        const domain = company.domain ?? site.split("/")[0];
+        const source: Source = {
+          ...compare(site, items, previous, { domain, at: window.end }),
           error,
           skipped,
           startedAt,
           durationMs: Date.now() - startedAt,
         };
+        let contentChange: SourceCheck["outcomes"][number]["content"];
+        if (content && page) {
+          const diff = previous?.content ? textDiff(previous.content.text, content.text) : undefined;
+          const changed = !!previous?.content && previous.content.hash !== content.hash;
+          source.content = { ...content, changed, diff };
+          contentChange = { changed, added: diff?.added.length ?? 0, removed: diff?.removed.length ?? 0 };
+          // A rewritten page with no new dated entry is still a change: report the
+          // first added sentence as its own signal.
+          if (changed && diff?.added.length && !source.items.some((item) => item.changed)) {
+            const title = diff.added[0];
+            const hash = contentHash(title);
+            source.items.push({
+              title,
+              url: page.url,
+              changed: true,
+              hash,
+              id: signalId(domain, page.url, hash),
+              event: eventKey(domain, title, window.end),
+            });
+          }
+        }
         company.sources.push(source);
-        check.outcomes.push({ company: company.name, error, extracted, skipped, items: source.items });
+        check.outcomes.push({
+          company: company.name,
+          error,
+          extracted,
+          skipped,
+          content: contentChange,
+          items: source.items,
+        });
       }
       check.durationMs = Date.now() - startedAt;
       if (socialSource && !rateLimited && queue.length && read === readPage) await pause(800);

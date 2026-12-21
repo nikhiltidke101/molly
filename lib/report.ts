@@ -11,6 +11,14 @@ export type Item = {
   hash?: string;
   at?: number;
 };
+// Changelog, docs and pricing pages are compared as text, not only as items.
+export type ContentChange = {
+  hash: string;
+  words: number;
+  text: string;
+  changed: boolean;
+  diff?: { added: string[]; removed: string[] };
+};
 export type Source = {
   site: string;
   error?: string;
@@ -18,6 +26,7 @@ export type Source = {
   durationMs?: number;
   baseline: boolean;
   skipped?: { undated: number; outside: number; unrelated: number };
+  content?: ContentChange;
   items: Item[];
 };
 export type Company = { name: string; own: boolean; domain?: string; sources: Source[] };
