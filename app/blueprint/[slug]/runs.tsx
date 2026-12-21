@@ -93,11 +93,12 @@ function legacyChecks(report: Report) {
   const checks = new Map<string, SourceCheck>();
   for (const company of report.companies) {
     for (const source of company.sources) {
-      const { site, startedAt, durationMs, error, baseline, skipped } = source;
+      const { site, startedAt, durationMs, error, baseline, skipped, unavailable } = source;
       const check = checks.get(site) ?? { site, startedAt, durationMs, outcomes: [] };
       check.outcomes.push({
         company: company.name,
         error,
+        unavailable: unavailable?.note,
         baseline,
         items: signals(source, report.window),
         skipped,
@@ -112,6 +113,7 @@ function Activity({ checks }: { checks: SourceCheck[] }) {
   const requests = checks.reduce((n, c) => n + (c.requests?.length ?? 0), 0);
   const parsed = checks.filter((c) => c.outcomes.some((o) => o.extracted !== undefined)).length;
   const skipped = checks.filter((c) => c.reader === "skipped").length;
+  const unread = checks.filter((c) => c.reader === "unavailable").length;
   return (
     <p className="activity">
       <strong>
@@ -120,6 +122,7 @@ function Activity({ checks }: { checks: SourceCheck[] }) {
       {" · "}
       {parsed} {parsed === 1 ? "source" : "sources"} parsed and filtered
       {skipped > 0 && " · " + skipped + " skipped"}
+      {unread > 0 && " · " + unread + " not fetched"}
     </p>
   );
 }

@@ -144,6 +144,13 @@ function WatchlistPreview() {
                 </a>
               ))}
             </div>
+            {c.feeds.length > 0 && (
+              <div>
+                {c.feeds.map((feed) => (
+                  <code key={feed}>{feed}</code>
+                ))}
+              </div>
+            )}
             <div>
               {c.x.map((x) => (
                 <a href={"https://x.com/" + x} target="_blank" rel="noreferrer" key={x}>

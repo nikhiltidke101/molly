@@ -1,13 +1,15 @@
 import type { z } from "zod";
 import type { Company, Report } from "../../../lib/report";
 import type { ReportWindow } from "../../../lib/window";
-import type { HttpRequest, SourceCheck, ToolCall } from "../../../lib/trace";
-import { monitor, optionsSchema } from "../subagents/competitor_monitor/lib/monitor";
+import type { SourceCheck, ToolCall } from "../../../lib/trace";
+import {
+  monitor,
+  optionsSchema,
+  type PageReader,
+} from "../subagents/competitor_monitor/lib/monitor";
 
-export type PageReader = (
-  site: string,
-  record?: (request: HttpRequest) => void,
-) => Promise<{ url: string; html: string }>;
+// A page reader returns HTML for a website or JSON for a provider feed.
+export type { PageReader };
 
 export type Subagent = {
   options: z.ZodType;

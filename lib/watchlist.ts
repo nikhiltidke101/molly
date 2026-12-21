@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
+import { feedSchema } from "../agents/molly/subagents/competitor_monitor/lib/feeds";
 import { publicUrl } from "../agents/molly/subagents/competitor_monitor/lib/web";
 import { projectRoot } from "./paths";
 
@@ -37,9 +38,13 @@ const company = z
     domain: domain.optional(),
     own: z.boolean().optional(),
     pages: z.array(page).default([]),
+    feeds: z.array(feedSchema).default([]),
     x: z.array(z.string().trim().regex(/^\w+$/, "Use an X handle without @.")).default([]),
   })
-  .refine((c) => c.pages.length + c.x.length > 0, "Add at least one page or X handle.");
+  .refine(
+    (c) => c.pages.length + c.feeds.length + c.x.length > 0,
+    "Add at least one page, feed or X handle.",
+  );
 
 const schema = z
   .array(company)
@@ -50,6 +55,16 @@ const schema = z
   );
 
 export type Watchlist = z.infer<typeof schema>;
+
+// Hand-written entries and older artifacts may omit the defaulted arrays.
+export type WatchlistInput = {
+  name: string;
+  domain?: string;
+  own?: boolean;
+  pages?: string[];
+  feeds?: string[];
+  x?: string[];
+}[];
 
 export function loadWatchlist(): Watchlist {
   let contents: string;
@@ -85,6 +100,7 @@ export function watchlistCounts(entries: Watchlist) {
   return {
     companies: entries.length,
     pages: new Set(entries.flatMap((c) => c.pages)).size,
+    feeds: new Set(entries.flatMap((c) => c.feeds)).size,
     profiles: new Set(entries.flatMap((c) => c.x)).size,
   };
 }

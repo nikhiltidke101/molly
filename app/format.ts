@@ -28,15 +28,18 @@ export function runUrl(blueprint: string, id?: string) {
 export function watchlistSummary({
   companies,
   pages,
+  feeds,
   profiles,
 }: {
   companies: number;
   pages: number;
+  feeds?: number;
   profiles: number;
 }) {
   return [
     companies + (companies === 1 ? " company" : " companies"),
     pages + (pages === 1 ? " page" : " pages"),
+    ...(feeds ? [feeds + (feeds === 1 ? " feed" : " feeds")] : []),
     profiles + (profiles === 1 ? " X profile" : " X profiles"),
   ].join(" · ");
 }

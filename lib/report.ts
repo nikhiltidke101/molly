@@ -11,6 +11,8 @@ export type Item = {
   hash?: string;
   at?: number;
 };
+// Some sources cannot be read at all, and saying so is more honest than an error.
+export type Unavailable = { reason: string; note: string };
 // Changelog, docs and pricing pages are compared as text, not only as items.
 export type ContentChange = {
   hash: string;
@@ -26,6 +28,7 @@ export type Source = {
   durationMs?: number;
   baseline: boolean;
   skipped?: { undated: number; outside: number; unrelated: number };
+  unavailable?: Unavailable;
   content?: ContentChange;
   items: Item[];
 };
@@ -49,17 +52,19 @@ export function signals(source: Source, window?: ReportWindow) {
 export function summary(report: Report) {
   const sources = report.companies.flatMap((c) => c.sources);
   const sites = new Set(sources.map((s) => s.site));
-  const errors = new Set(sources.filter((s) => s.error).map((s) => s.site));
+  const read = new Set(sources.filter((s) => !s.error && !s.unavailable).map((s) => s.site));
+  const unavailable = new Set(sources.filter((s) => s.unavailable && !s.error).map((s) => s.site));
   return {
     id: report.id,
     title: reportTitle,
     window: report.window,
     at: report.at,
     companies: report.companies.length,
-    checked: sites.size - errors.size,
+    checked: read.size,
+    unavailable: unavailable.size,
     total: sites.size,
     count: sources.reduce((n, s) => n + signals(s, report.window).length, 0),
-    baseline: sources.every((s) => s.baseline || s.error),
+    baseline: sources.every((s) => s.baseline || s.error || s.unavailable),
   };
 }
 
@@ -102,10 +107,18 @@ export function markdown(report: Report) {
     if (stats.checked < stats.total)
       lines.push("", "Some sources were unavailable. See the run trace for details.");
   }
+  // One line for a whole class of dead sources instead of one error per profile.
+  const unread = report.companies.flatMap((c) => c.sources).filter((s) => s.unavailable && !s.error);
+  if (unread.length)
+    lines.push(
+      "",
+      `${unread.length} ${unread.length === 1 ? "profile is" : "profiles are"} not read. ${unread[0].unavailable!.note}`,
+    );
   for (const company of report.companies) {
     if (report.window && !company.sources.some((source) => source.items.length)) continue;
     lines.push("", "## " + (company.own ? "Own moves · " : "") + company.name, "");
     for (const source of company.sources) {
+      if (source.unavailable) continue;
       const changes = signals(source, report.window);
       if (report.window && !changes.length) continue;
       const label = "[" + escape(source.site) + "](https://" + source.site + ")";

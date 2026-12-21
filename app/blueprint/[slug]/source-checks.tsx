@@ -54,16 +54,20 @@ function Details({ check, period }: { check: SourceCheck; period?: string }) {
         </div>
       )}
       {check.reader === "skipped" && <p>Skipped before sending a request.</p>}
+      {check.reader === "unavailable" && (
+        <p>{check.outcomes[0]?.unavailable ?? "This source cannot be read."}</p>
+      )}
       {check.reader === "custom" && !requests.length && (
         <p>Custom page reader · No HTTP requests recorded.</p>
       )}
-      {check.outcomes.map(({ company, extracted, items, skipped, content, error }) => {
+      {check.outcomes.map(({ company, extracted, items, skipped, content, unavailable, error }) => {
         const excluded = skipped ? skipped.outside + skipped.undated + skipped.unrelated : 0;
         const limited = (extracted ?? 0) - excluded - items.length;
         return (
           <div key={company}>
             {check.outcomes.length > 1 && <strong>{company}</strong>}
             {error && error !== requests.at(-1)?.error && <p className="trace-error">{error}</p>}
+            {unavailable && check.outcomes.length > 1 && <p>{unavailable}</p>}
             {extracted !== undefined && (
               <p>
                 <strong>Extract</strong> · {count(extracted, "candidate")} from HTML
@@ -116,9 +120,11 @@ function SourceRow({ check, period }: { check: SourceCheck; period?: string }) {
     ? last.method + " " + (last.status ?? "failed")
     : check.reader === "skipped"
       ? "Skipped"
-      : check.reader === "custom"
-        ? "Reader"
-        : "Source";
+      : check.reader === "unavailable"
+        ? "Not fetched"
+        : check.reader === "custom"
+          ? "Reader"
+          : "Source";
   return (
     <details className="source" onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>
@@ -132,7 +138,7 @@ function SourceRow({ check, period }: { check: SourceCheck; period?: string }) {
           {check.outcomes.map((o) => (
             <small key={o.company}>
               {o.company} ·{" "}
-              {o.error ?? (
+              {o.error ?? o.unavailable ?? (
                 <>
                   {o.baseline !== undefined && (o.baseline ? "Baseline · " : "Compared · ")}
                   {count(o.items.length, "signal")}
@@ -163,11 +169,13 @@ export function SourceChecks({
   period?: string;
 }) {
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<"signals" | "issues">();
+  const [filter, setFilter] = useState<"signals" | "issues" | "unread">();
   const issues = checks.filter(hasError);
+  const unread = checks.filter((check) => check.reader === "unavailable");
   const hits = checks.filter(hasSignals);
   const term = query.trim().toLowerCase();
-  const visible = filter === "issues" ? issues : filter === "signals" ? hits : checks;
+  const visible =
+    filter === "issues" ? issues : filter === "unread" ? unread : filter === "signals" ? hits : checks;
   const matches = term
     ? visible.filter(({ site, outcomes, requests }) =>
         [
@@ -200,7 +208,16 @@ export function SourceChecks({
               aria-pressed={filter === "issues"}
               onClick={() => setFilter(filter === "issues" ? undefined : "issues")}
             >
-              <CircleAlert /> {issues.length} unavailable
+              <CircleAlert /> {issues.length} failed
+            </button>
+          )}
+          {unread.length > 0 && (
+            <button
+              className="issue-toggle"
+              aria-pressed={filter === "unread"}
+              onClick={() => setFilter(filter === "unread" ? undefined : "unread")}
+            >
+              {unread.length} not fetched
             </button>
           )}
         </div>

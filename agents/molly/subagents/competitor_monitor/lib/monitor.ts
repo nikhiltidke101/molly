@@ -10,17 +10,33 @@ import {
   watchlistCounts,
   WatchlistError,
   type Watchlist,
+  type WatchlistInput,
 } from "../../../../../lib/watchlist";
 import { reportWindow, type ReportWindow } from "../../../../../lib/window";
 import { readWatchlist } from "../tools/read_watchlist";
 import { recentUpdates } from "./dates";
 import { channel } from "./channel";
 import { extract, type Observation } from "./extract";
-import { PageError, readPage } from "./web";
+import { observations, feedTarget, type FeedTarget } from "./feeds";
+import { PageError, readJson, readPage } from "./web";
 
 export const optionsSchema = z.strictObject({
   signalsPerPage: z.int().min(1).max(12).default(3),
+  // x.com serves a JavaScript-only shell, so X profiles are reported as
+  // unavailable until a paid API or a headless browser exists.
+  xSources: z.enum(["unavailable", "read"]).default("unavailable"),
 });
+
+export type PageResult = { url: string; html?: string; json?: unknown };
+export type PageReader = (
+  site: string,
+  record?: (request: HttpRequest) => void,
+) => Promise<PageResult>;
+
+export const xUnavailable = {
+  reason: "x_requires_javascript",
+  note: "X posts need JavaScript or a paid API key, so this profile is not read.",
+};
 
 // A signal is identified by its page plus the hash of what that page said, so an
 // unchanged item keeps its ID and a rewritten one gets a new ID on the same page.
@@ -51,7 +67,7 @@ export function compare(
 
 type MonitorOptions = {
   history?: Report[];
-  read?: typeof readPage;
+  read?: PageReader;
   options?: z.input<typeof optionsSchema>;
   window?: ReportWindow;
   checks?: SourceCheck[];
@@ -79,10 +95,16 @@ export async function monitor(context: MonitorOptions = {}) {
 }
 
 export async function scanWatchlist(
-  selected: Watchlist,
-  { history = [], read = readPage, options = {}, window = reportWindow(), checks }: MonitorOptions = {},
+  input: WatchlistInput,
+  { history = [], read, options = {}, window = reportWindow(), checks }: MonitorOptions = {},
 ): Promise<Company[]> {
-  const { signalsPerPage } = optionsSchema.parse(options);
+  const { signalsPerPage, xSources } = optionsSchema.parse(options);
+  const selected: Watchlist = input.map((c) => ({
+    ...c,
+    pages: c.pages ?? [],
+    feeds: c.feeds ?? [],
+    x: c.x ?? [],
+  }));
   const findings: Company[] = selected.map((c) => ({
     name: c.name,
     own: !!c.own,
@@ -91,50 +113,102 @@ export async function scanWatchlist(
   }));
   // The same publisher can be on multiple watchlists. Fetch it only once.
   const targets = new Map<string, Company[]>();
+  const feeds = new Map<string, FeedTarget>();
   const byCompany = selected.map((c) => [
-    ...new Set([...c.pages, ...c.x.map((handle) => "x.com/" + handle)]),
+    ...new Set([
+      ...c.pages,
+      ...c.feeds.map((feed) => feedTarget(feed).site),
+      ...c.x.map((handle) => "x.com/" + handle),
+    ]),
   ]);
-  for (const [index, pages] of byCompany.entries()) {
-    for (const site of pages) targets.set(site, [...(targets.get(site) ?? []), findings[index]]);
+  for (const [index, sites] of byCompany.entries()) {
+    for (const site of sites) targets.set(site, [...(targets.get(site) ?? []), findings[index]]);
+  }
+  for (const entry of selected) {
+    for (const feed of entry.feeds) {
+      const target = feedTarget(feed);
+      feeds.set(target.site, target);
+    }
   }
   const sites = [...targets.keys()];
   const web = sites.filter((site) => channel(site) !== "X");
   const social = sites.filter((site) => channel(site) === "X");
+  // Provider feeds go through the allow-listed JSON reader; pages keep the HTML one.
+  const fetchPage: PageReader =
+    read ??
+    ((site, record) => {
+      const feed = feeds.get(site);
+      return feed ? readJson(feed.url, record) : readPage(site, record);
+    });
+  const previousFor = (company: Company, site: string) =>
+    history
+      .map((r) =>
+        r.companies
+          .find((c) => c.name === company.name)
+          ?.sources.find((s) => s.site === site && !s.error && !s.unavailable),
+      )
+      .find(Boolean);
+
+  // X is a known dead end here: say so once per profile instead of retrying it
+  // and reporting a fetch error forty-five times a run.
+  if (xSources === "unavailable") {
+    for (const site of social) {
+      const startedAt = Date.now();
+      const check: SourceCheck = {
+        site,
+        startedAt,
+        durationMs: 0,
+        requests: [],
+        reader: "unavailable",
+        outcomes: [],
+      };
+      checks?.push(check);
+      for (const company of targets.get(site)!) {
+        const previous = previousFor(company, site);
+        company.sources.push({
+          site,
+          baseline: !previous,
+          unavailable: xUnavailable,
+          startedAt,
+          durationMs: 0,
+          items: [],
+        });
+        check.outcomes.push({ company: company.name, unavailable: xUnavailable.note, items: [] });
+      }
+    }
+  }
+
   let rateLimited = false;
   async function scan(queue: string[]) {
     while (queue.length) {
       const site = queue.shift()!;
       const startedAt = Date.now();
       const socialSource = queue === social;
+      const feed = feeds.get(site);
       const requests: HttpRequest[] = [];
       const check: SourceCheck = {
         site,
         startedAt,
         requests,
-        reader: socialSource && rateLimited ? "skipped" : read === readPage ? "http" : "custom",
+        reader: socialSource && rateLimited ? "skipped" : read ? "custom" : "http",
         outcomes: [],
       };
       checks?.push(check);
-      let page;
-      let fetchError;
+      let page: PageResult | undefined;
+      let fetchError: string | undefined;
       try {
         if (check.reader === "skipped") throw new PageError("Skipped after X rate limit.");
-        page = await read(site, (request) => requests.push(request));
+        page = await fetchPage(site, (request) => requests.push(request));
       } catch (e) {
         fetchError = e instanceof PageError ? e.message : "Page unavailable or request timed out.";
         if (socialSource && fetchError.includes("429")) rateLimited = true;
       }
       // Changelog, docs and pricing pages are also compared as readable text.
       const kind = channel(site);
-      const content = page && (kind === "Pricing" || kind === "Product") ? pageContent(page.html) : undefined;
+      const content =
+        page?.html && (kind === "Pricing" || kind === "Product") ? pageContent(page.html) : undefined;
       for (const company of targets.get(site)!) {
-        const previous = history
-          .map((r) =>
-            r.companies
-              .find((c) => c.name === company.name)
-              ?.sources.find((s) => s.site === site && !s.error),
-          )
-          .find(Boolean);
+        const previous = previousFor(company, site);
         let items: Observation[] = [];
         let extracted: number | undefined;
         let skipped: Source["skipped"];
@@ -142,7 +216,9 @@ export async function scanWatchlist(
         try {
           if (page) {
             const limit = socialSource ? Math.min(2, signalsPerPage) : signalsPerPage;
-            const candidates = extract(company.name, site, page);
+            const candidates = feed
+              ? observations(feed, page.json)
+              : extract(company.name, site, { url: page.url, html: page.html ?? "" });
             extracted = candidates.length;
             ({ items, skipped } = recentUpdates(candidates, window, limit, socialSource));
           }
@@ -189,11 +265,14 @@ export async function scanWatchlist(
         });
       }
       check.durationMs = Date.now() - startedAt;
-      if (socialSource && !rateLimited && queue.length && read === readPage) await pause(800);
+      if (socialSource && !rateLimited && queue.length && !read) await pause(800);
     }
   }
 
-  await Promise.all([scan(social), ...Array.from({ length: 5 }, () => scan(web))]);
+  await Promise.all([
+    ...(xSources === "read" ? [scan(social)] : []),
+    ...Array.from({ length: 5 }, () => scan(web)),
+  ]);
   for (const [index, company] of findings.entries()) {
     const order = byCompany[index];
     company.sources.sort((a, b) => order.indexOf(a.site) - order.indexOf(b.site));

@@ -23,12 +23,17 @@ import { runBlueprint } from "../lib/runner";
 import { projectRoot } from "../lib/paths";
 import { reports, runs, savedReport, sourceChecks } from "../lib/store";
 import { isPublicAddress, PageError, publicUrl } from "../agents/molly/subagents/competitor_monitor/lib/web";
-import { loadWatchlist, watchlistArtifact, WatchlistError, type Watchlist } from "../lib/watchlist";
+import {
+  loadWatchlist,
+  watchlistArtifact,
+  WatchlistError,
+  type WatchlistInput,
+} from "../lib/watchlist";
 import { readWatchlist } from "../agents/molly/subagents/competitor_monitor/tools/read_watchlist";
 
 const watchlist = loadWatchlist();
 const linear = watchlist.find((c) => c.name === "Linear")!;
-const linearWeb = [{ ...linear, x: [] }];
+const linearWeb = [{ ...linear, x: [], feeds: [] }];
 const sharedNews = watchlist
   .filter((c) => ["Edra", "Future Secure AI"].includes(c.name))
   .map((c) => ({ ...c, x: [] }));
@@ -145,7 +150,7 @@ test("shared news is fetched once and matched to the correct company", async () 
   assert.doesNotMatch(markdown(report), /Unrelated/);
 });
 
-function temporaryDatabase(t: TestContext, entries: Watchlist = linearWeb) {
+function temporaryDatabase(t: TestContext, entries: WatchlistInput = linearWeb) {
   const old = process.env.MOLLY_DATA_DIR;
   const dir = mkdtempSync(join(tmpdir(), "molly-report-"));
   process.env.MOLLY_DATA_DIR = dir;
@@ -468,6 +473,7 @@ test("on X only current announcements count toward the limit", async () => {
       return { ...page(posts.join("")), url: "https://x.com/linear" };
     },
     window: window24,
+    options: { xSources: "read" },
   });
   const source = company.sources.find((s) => s.site === "x.com/linear")!;
   assert.equal(source.skipped?.unrelated, 4);
@@ -494,21 +500,15 @@ test("first run excludes stale and undated content while recording readable sour
   assert.doesNotMatch(doc, /Ancient|Evergreen|First observation|baseline/);
 });
 
-test("trace records real GET attempts including redirects, HTTP errors and skipped profiles", async (t) => {
-  temporaryDatabase(t, [linear]);
+test("trace records real GET attempts, HTTP errors and unreadable X profiles", async (t) => {
+  temporaryDatabase(t, [{ ...linear, feeds: [] }]);
   const html = page(recent("New team controls") + entry("Older release", "2001-02-03")).html;
   const get = t.mock.method(
     https,
     "get",
     (url: URL, _options: unknown, respond: (value: unknown) => void) => {
       const statusCode =
-        url.hostname === "x.com"
-          ? 429
-          : url.pathname === "/changelog"
-            ? 301
-            : url.pathname === "/now"
-              ? 403
-              : 200;
+        url.pathname === "/changelog" ? 301 : url.pathname === "/now" ? 403 : 200;
       const res = Object.assign(Readable.from([Buffer.from(html)]), {
         statusCode,
         headers: { "content-type": "text/html", location: "/updates?token=private" },
@@ -520,7 +520,8 @@ test("trace records real GET attempts including redirects, HTTP errors and skipp
   const { report } = await runBlueprint("competitor-monitor", { trigger: "dashboard" });
   const checks = sourceChecks(report.id).get(0)!;
   assert.equal(savedReport(report.id)?.run.trigger, "dashboard");
-  assert.equal(get.mock.callCount(), 4);
+  // X is never requested: x.com only serves a JavaScript shell.
+  assert.equal(get.mock.callCount(), 3);
   const changelog = checks.find((c) => c.site === "linear.app/changelog")!;
   assert.deepEqual(
     changelog.requests?.map((r) => [r.method, r.url, r.status]),
@@ -535,9 +536,11 @@ test("trace records real GET attempts including redirects, HTTP errors and skipp
   assert.equal(changelog.outcomes[0].items.length, 1);
   assert.doesNotMatch(JSON.stringify(checks), /token=|<article>/);
   assert.match(checks.find((c) => c.site.endsWith("/now"))!.requests![0].error!, /403/);
-  const skipped = checks.find((c) => c.site === "x.com/karrisaarinen")!;
-  assert.equal(skipped.reader, "skipped");
-  assert.deepEqual(skipped.requests, []);
+  const profile = checks.find((c) => c.site === "x.com/karrisaarinen")!;
+  assert.equal(profile.reader, "unavailable");
+  assert.deepEqual(profile.requests, []);
+  assert.match(profile.outcomes[0].unavailable!, /JavaScript or a paid API/);
+  assert.equal(report.companies[0].sources.at(-1)!.unavailable?.reason, "x_requires_javascript");
 });
 
 test("trace distinguishes a failed connection from an unreadable 200 response", async (t) => {
@@ -586,7 +589,7 @@ test("shared pages have one check with separate company outcomes", async (t) => 
 });
 
 test("each run calls read_watchlist once before HTTP and picks up artifact edits without a restart", async (t) => {
-  temporaryDatabase(t, [linear]);
+  temporaryDatabase(t, [{ ...linear, feeds: [] }]);
   const tool = t.mock.method(readWatchlist, "execute");
   const sites: string[] = [];
   const read = async (site: string) => {
@@ -596,16 +599,11 @@ test("each run calls read_watchlist once before HTTP and picks up artifact edits
     return page(recent("Shared workspace update"));
   };
   const { report: first } = await runBlueprint("competitor-monitor", { trigger: "dashboard", read });
-  assert.deepEqual(sites.sort(), [
-    "linear.app/changelog",
-    "linear.app/now",
-    "x.com/karrisaarinen",
-    "x.com/linear",
-  ]);
+  assert.deepEqual(sites.sort(), ["linear.app/changelog", "linear.app/now"]);
   assert.equal(tool.mock.callCount(), 1);
   const call = savedReport(first.id)!.run.steps[0].tools![0];
   assert.equal(call.artifact, "artifacts/watchlist.json");
-  assert.deepEqual(call.result, { companies: 1, pages: 2, profiles: 2 });
+  assert.deepEqual(call.result, { companies: 1, pages: 2, feeds: 0, profiles: 2 });
   assert.ok(call.finishedAt >= call.startedAt);
   assert.ok(
     sourceChecks(first.id)
