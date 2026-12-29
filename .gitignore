@@ -51,3 +51,6 @@ next-env.d.ts
 # Tool scratch
 .arkenos/
 .optimus/
+
+/test-results/
+/playwright-report/
