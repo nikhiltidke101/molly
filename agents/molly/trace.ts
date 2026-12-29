@@ -1,18 +1,43 @@
-import type { Source } from "./report";
+import type { Source } from "./reports";
 
 export type Trigger = "dashboard" | "direct" | "scheduled" | { tool: string };
 
+export type FetchTool =
+  | "fetch_web"
+  | "fetch_github"
+  | "fetch_feeds"
+  | "fetch_x"
+  | "fetch_news"
+  | "fetch_linkedin"
+  | "fetch_youtube"
+  | "fetch_reddit"
+  | "fetch_hackernews";
+
 export type ToolCall = {
-  name: "read_watchlist";
-  artifact: string;
   startedAt: number;
   finishedAt: number;
-  result?: { companies: number; pages: number; feeds?: number; profiles: number };
   error?: string;
-};
+} & (
+  | {
+      name: "read_watchlist" | "read_artifact" | "write_artifact";
+      bytes?: number;
+      artifact: string;
+      result?: { companies: number; pages: number; feeds?: number; profiles: number; additional?: number };
+      batch?: never;
+    }
+  | {
+      name: FetchTool;
+      artifact?: never;
+      result?: never;
+      batch: { total: number; read: number; failed: number; unavailable: number; requests: number };
+    }
+);
 
 export type HttpRequest = {
-  method: "GET";
+  method: "GET" | "POST";
+  endpoint?: string;
+  costUsd?: number;
+  maxCostUsd?: number;
   url: string;
   startedAt: number;
   durationMs: number;
@@ -22,6 +47,8 @@ export type HttpRequest = {
 };
 
 export type SourceCheck = {
+  tool?: FetchTool;
+  warning?: string;
   site: string;
   startedAt?: number;
   durationMs?: number;

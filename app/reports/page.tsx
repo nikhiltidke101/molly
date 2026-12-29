@@ -1,9 +1,8 @@
 import { io } from "next/cache";
 import Link from "next/link";
 import { ChevronRight, FileText, Workflow } from "lucide-react";
-import { windowLabel } from "@/lib/window";
-import { reportTitle } from "@/lib/report";
-import { runs } from "@/lib/store";
+import { windowLabel, reportTitle } from "@/agents/molly/reports";
+import { runs } from "@/db/runs";
 import { blueprintName, dateTime } from "../format";
 
 export const metadata = { title: "Reports" };

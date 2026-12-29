@@ -1,9 +1,8 @@
 import Link from "next/link";
 import { cache } from "react";
 import { ArrowUpRight, CalendarClock, Clock3, Monitor } from "lucide-react";
-import type { Blueprint } from "@/lib/blueprint";
-import { nextRun, scheduleLabel, type BlueprintSchedule } from "@/lib/schedule";
-import type { Run } from "@/lib/store";
+import { type Blueprint, nextRun, scheduleLabel, type BlueprintSchedule } from "@/agents/molly/blueprints";
+import type { Run } from "@/db/runs";
 import { dateTime, runUrl } from "../../format";
 import { NextRun } from "./next-run";
 

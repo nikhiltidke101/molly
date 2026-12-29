@@ -3,8 +3,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Activity, ArrowLeft, CodeXml, Download, FileText } from "lucide-react";
 import Markdown from "react-markdown";
-import { savedReport } from "@/lib/store";
+import { reportFindings } from "@/app/reports/[slug]/tracker";
+import { savedReport } from "@/db/runs";
 import { runUrl } from "../../format";
+import { Actionables } from "./actionables";
 
 export const metadata = { title: "Report" };
 
@@ -27,6 +29,7 @@ export default async function Report({ params, searchParams }: PageProps<"/repor
           <ArrowLeft /> Reports
         </Link>
         <div className="actions">
+          {!raw && <Actionables key={slug} reportId={slug} findings={reportFindings(saved.report)} />}
           <Link className="button secondary" href={runUrl(run.blueprint, run.id)}>
             <Activity /> View run
           </Link>
@@ -62,7 +65,7 @@ export default async function Report({ params, searchParams }: PageProps<"/repor
             ))}
           </aside>
         )}
-        <article className="panel document">
+        <article id="report-body" className="panel document">
           {raw ? (
             <pre>{markdown}</pre>
           ) : (

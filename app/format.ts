@@ -30,16 +30,19 @@ export function watchlistSummary({
   pages,
   feeds,
   profiles,
+  additional,
 }: {
   companies: number;
   pages: number;
   feeds?: number;
   profiles: number;
+  additional?: number;
 }) {
   return [
     companies + (companies === 1 ? " company" : " companies"),
     pages + (pages === 1 ? " page" : " pages"),
     ...(feeds ? [feeds + (feeds === 1 ? " feed" : " feeds")] : []),
     profiles + (profiles === 1 ? " X profile" : " X profiles"),
+    ...(additional ? [additional + (additional === 1 ? " other source" : " other sources")] : []),
   ].join(" · ");
 }

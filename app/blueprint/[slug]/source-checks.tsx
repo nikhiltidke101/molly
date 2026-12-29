@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ArrowUpRight, ChevronRight, CircleAlert, Search } from "lucide-react";
-import type { HttpRequest, SourceCheck } from "@/lib/trace";
+import type { HttpRequest, SourceCheck } from "@/agents/molly/trace";
 import { duration } from "../../format";
 
 function hasError(check: SourceCheck) {
@@ -27,9 +27,14 @@ function Request({ request }: { request: HttpRequest }) {
       <div>
         <code>
           {request.method} {request.url}
+          {request.endpoint && " · " + request.endpoint}
         </code>
         <small>
           {clock(request.startedAt)} IST · {duration(request.durationMs)}
+          {request.costUsd !== undefined && " · $" + request.costUsd}
+          {request.maxCostUsd !== undefined &&
+            request.costUsd === undefined &&
+            " · cost unknown (cap $" + request.maxCostUsd + ")"}
           {request.bytes !== undefined && " · " + request.bytes.toLocaleString("en-US") + " bytes"}
         </small>
         {request.error && <small className="trace-error">{request.error}</small>}
@@ -45,6 +50,11 @@ function Details({ check, period }: { check: SourceCheck; period?: string }) {
   const requests = check.requests ?? [];
   return (
     <div className="operations">
+      {check.tool && (
+        <strong>
+          <code>{check.tool}</code>
+        </strong>
+      )}
       {requests.length > 0 && (
         <div>
           <strong>Fetch</strong>
@@ -54,6 +64,7 @@ function Details({ check, period }: { check: SourceCheck; period?: string }) {
         </div>
       )}
       {check.reader === "skipped" && <p>Skipped before sending a request.</p>}
+      {check.warning && <p className="trace-error">{check.warning}</p>}
       {check.reader === "unavailable" && (
         <p>{check.outcomes[0]?.unavailable ?? "This source cannot be read."}</p>
       )}
@@ -70,15 +81,13 @@ function Details({ check, period }: { check: SourceCheck; period?: string }) {
             {unavailable && check.outcomes.length > 1 && <p>{unavailable}</p>}
             {extracted !== undefined && (
               <p>
-                <strong>Extract</strong> · {count(extracted, "candidate")} from HTML
+                <strong>Extract</strong> · {count(extracted, "candidate")}
               </p>
             )}
             {content && (
               <p>
                 <strong>Page text</strong> ·{" "}
-                {content.changed
-                  ? content.added + " added · " + content.removed + " removed"
-                  : "unchanged"}
+                {content.changed ? content.added + " added · " + content.removed + " removed" : "unchanged"}
               </p>
             )}
             {skipped && (
@@ -129,7 +138,7 @@ function SourceRow({ check, period }: { check: SourceCheck; period?: string }) {
     <details className="source" onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>
         <ChevronRight />
-        <span className={"badge method " + (hasError(check) ? "partial" : last ? "complete" : "")}>
+        <span className={"badge method " + (check.warning || hasError(check) ? "partial" : last ? "complete" : "")}>
           {action}
         </span>
         <span className="source-label">
@@ -160,10 +169,12 @@ function SourceRow({ check, period }: { check: SourceCheck; period?: string }) {
 }
 
 export function SourceChecks({
+  id,
   checks,
   step,
   period,
 }: {
+  id?: string;
   checks: SourceCheck[];
   step?: string;
   period?: string;
@@ -177,16 +188,17 @@ export function SourceChecks({
   const visible =
     filter === "issues" ? issues : filter === "unread" ? unread : filter === "signals" ? hits : checks;
   const matches = term
-    ? visible.filter(({ site, outcomes, requests }) =>
+    ? visible.filter(({ site, tool, outcomes, requests }) =>
         [
           site,
+          tool ?? "",
           ...outcomes.map((o) => o.company),
-          ...(requests ?? []).map((r) => r.method + " " + r.status + " " + r.url),
+          ...(requests ?? []).map((r) => r.method + " " + r.status + " " + r.url + " " + (r.endpoint ?? "")),
         ].some((s) => s.toLowerCase().includes(term)),
       )
     : visible;
   return (
-    <section className="source-checks">
+    <section className="source-checks" id={id}>
       {step && <small>{step}</small>}
       <div className="row">
         <h3>
@@ -227,7 +239,7 @@ export function SourceChecks({
         <input
           type="search"
           aria-label="Filter sources"
-          placeholder="Filter by company, URL or HTTP status"
+          placeholder="Filter by tool, company, URL or HTTP status"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />

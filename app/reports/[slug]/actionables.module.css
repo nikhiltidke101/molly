@@ -1,0 +1,42 @@
+.dialog {
+  color: var(--ink);
+  width: min(480px, 92vw);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: clamp(16px, 4vw, 24px);
+  box-shadow: 0 16px 52px #29170c29;
+  font-size: 13px;
+}
+.dialog::backdrop { background: #211f1c55; }
+.dialog p { margin: 8px 0 16px; }
+.fields { display: grid; grid-template-columns: 100%; gap: 9px; }
+.fields > div:global(.row) { margin-top: 8px; gap: 4px; flex-wrap: wrap; }
+.fields label { display: grid; grid-template-columns: 100%; gap: 6px; font-weight: 550; }
+.fields :is(input, select, textarea) {
+  padding: 9px 10px;
+  min-width: 0;
+  width: 100%;
+  background: var(--paper);
+  border: 1px solid #dedcd5;
+  border-radius: 8px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+}
+.fields textarea { resize: vertical; min-height: 60px; }
+.source { position: relative; display: block; min-width: 0; overflow: hidden; border-radius: 8px; }
+.source:focus-within { outline: 2px solid var(--accent); outline-offset: 3px; }
+.fields .source select { appearance: none; padding-right: 32px; }
+.source svg { position: absolute; top: calc(50% - 7px); right: 10px; pointer-events: none; }
+.link, .copy, .link a, .footer { display: flex; align-items: center; gap: 10px; }
+.copy, .link a { gap: 5px; white-space: nowrap; font-weight: 500; color: #9c380f; }
+.copy:hover, .link a:hover { text-decoration: underline; }
+.fields svg { width: 14px; height: 14px; }
+.fields [role="alert"] { margin-top: 5px; color: #a0240c; }
+.footer {
+  justify-content: space-between;
+  margin-top: 18px;
+  padding-top: 15px;
+  border-top: 1px solid var(--border);
+}
+.footer button { flex-shrink: 0; }
+.footer small { color: var(--ink); }

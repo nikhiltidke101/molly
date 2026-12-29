@@ -1,6 +1,6 @@
 import { defineTool } from "eve/tools";
 import { z } from "zod";
-import { runBlueprint } from "../../../lib/runner";
+import { runBlueprint } from "../run";
 
 export default defineTool({
   description:

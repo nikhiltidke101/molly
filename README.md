@@ -1,17 +1,21 @@
 # Molly
 
-Molly reports releases and updates from the last 24 hours on competitor sites and public X profiles. Click **Run blueprint** to scan every company in the local [watchlist](artifacts/watchlist.json). You get a Markdown report with links to the evidence. Its run trace shows which sources the agent read and which failed.
+At 9 AM IST or when you click **Run blueprint**, Molly asks the competitor monitor for a briefing. The model reads its attached [watchlist](artifacts/watchlist.json), chooses which sources to check, and writes a Markdown report. The Runs tab shows the model and the tools it actually called. Research uses public web pages. The Treg connection is catalog-only.
+
+## Change the briefing
+
+Edit `instructions` in [agent.ts](agents/molly/subagents/competitor_monitor/agent.ts) to change what the monitor looks for or how it writes. For example, ask for pricing changes only, grouped by product. Rebuild and restart any production processes after changing TypeScript. Editing the JSON watchlist takes effect on the next run.
 
 ## Quick start
 
-Use Node 26 and pnpm 10.6.3.
+Use Node 26 and pnpm 10.6.3. Blueprint runs use the [agent's model](agents/molly/subagents/competitor_monitor/agent.ts) through Eve and the AI SDK. The current model needs a local ChatGPT login. Make sure both the dashboard and scheduled service can find the signed-in Codex CLI on their PATH. Check with `codex login status` and use `codex login` if needed. Browsing saved reports works without model access.
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open the local address printed by Next.js. Go to **Blueprint → Competitor monitor** and click **Run blueprint**. Leave the tab open during a scan. A full watchlist scan can take a few minutes. The dashboard needs no API key.
+Open the local address printed by Next.js. Go to **Blueprint → Competitor monitor** and click **Run blueprint**. Leave the tab open during a scan. A full watchlist scan can take a few minutes. Each run uses your ChatGPT subscription. The model receives the prompt, attached watchlist and requested source evidence. Keep secrets out of these files.
 
 ## Find a report or a run
 
@@ -20,11 +24,22 @@ Open the local address printed by Next.js. Go to **Blueprint → Competitor moni
 | `/reports` | Browse saved reports grouped by blueprint, newest first. |
 | `/reports/<id>` | Read the report, view or download its original Markdown, or select **View run**. |
 | `/blueprint` | Browse available blueprints. Molly currently has one. |
-| `/blueprint/competitor-monitor` | Review the agent, YAML and watchlist, or start a scan. |
+| `/blueprint/competitor-monitor` | Select Competitor monitor to inspect its current watchlist, view the blueprint YAML or start a scan. |
 | `/blueprint/competitor-monitor?tab=schedule` | See the daily schedule, next run in IST, local Eve status and most recent scheduled run. |
 | `/blueprint/competitor-monitor?tab=runs` | Select a run, filter source checks by company, URL or HTTP status, and inspect what happened. |
 
 Each run has a permanent link with `&run=<id>`. A successful run and its report share the same ID.
+
+## Track follow-ups in Google Sheets and Docs
+
+Open a report in preview mode and choose **Actionables**. Sheets holds the team’s decisions. Use one Google Doc per report for context, evidence and draft notes.
+
+1. Open your action tracker or choose **New Sheet**. For an empty sheet, use **Copy headers** and paste into A1.
+2. Optionally use **Copy report for Docs**, paste into a Google Doc and add your notes. Paste the Doc and Sheet links into Molly to reuse them in this browser.
+3. Choose a finding or the entire report and write a follow-up. **Copy row** prepares a proposal with its evidence, brief and report link. Paste into column A of the next empty row. Check existing rows for the same work first.
+4. Set the owner, priority and due date in Sheets. Change the status from **Proposed** to **Approved** or **Skipped**. Mark completed work **Executed** and add the outcome.
+
+Molly stores only the links in this browser. Copying does not write to Google, trigger an agent or change a saved report. A local report link works only where that Molly instance is reachable. Use the Doc to share context with teammates.
 
 ## Schedule a blueprint
 
@@ -38,68 +53,58 @@ schedule:
 
 Omit `schedule` for a manual-only blueprint. Two blueprints can use the same agent at different times. Adding a second step to a blueprint keeps its single timer. The Schedule tab shows the configured time, ordered steps, local runner status and most recent scheduled run.
 
-The [build script](scripts/schedules.ts) generates one Eve timer per scheduled blueprint. The [main agent, Molly](agents/molly/agent.ts), hosts the timers. At the scheduled time its [handler](agents/molly/lib/schedule.ts) checks the latest YAML and skips deleted, disabled or rescheduled timers. The [runner](lib/runner.ts) executes the steps in order, passes the findings forward and saves one trace and one final report. A failed step stops the run and leaves a trace without a report.
+The [build script](scripts/schedules.ts) generates one Eve timer per scheduled blueprint. The [main agent, Molly](agents/molly/agent.ts), hosts the timers. At the scheduled time its [handler](agents/molly/run.ts) checks the latest YAML and skips deleted, disabled or rescheduled timers. The [runner](agents/molly/run.ts) executes the steps in order, passes the findings forward and saves one trace and one final report. A failed step stops the run and leaves a trace without a report.
 
 ### Run Molly locally
 
 - On this Mac the login service `local.molly.blueprints` starts Molly at sign-in. Check it with `launchctl print gui/$(id -u)/local.molly.blueprints`.
 - On a machine without the login service, run `pnpm eve:build`, then `pnpm eve:start`. Run a single copy of Molly with scheduling enabled. The dashboard and `pnpm eve:dev` alone do not fire recurring jobs.
-- After adding or changing a schedule or agent code, run `pnpm eve:build` and restart the scheduler when no scan is active. On this Mac use `launchctl kickstart -k gui/$(id -u)/local.molly.blueprints`. Edits to the watchlist or the order of existing steps take effect at the next run.
+- After changing TypeScript or a schedule, run `pnpm eve:build` and restart the scheduler when no scan is active. On this Mac use `launchctl kickstart -k gui/$(id -u)/local.molly.blueprints`. Keep the JSON watchlist available beside the blueprints.
 - The dashboard can be closed. Keep the Mac awake and signed in at the scheduled time. Missed runs are not backfilled. The Schedule tab reads the YAML and checks Eve's health on port 4191. It cannot confirm whether a changed schedule has been rebuilt.
 
 Before enabling scheduling on another host, disable the local login service. Separate machines have independent timers and SQLite databases.
 
-## Read a trace
-
-Open **View run** from a report. The first entry shows whether the scheduler, dashboard, a direct invocation or Eve’s `generate_report` started the blueprint. Expand the run to see the agent’s `read_watchlist` call, the local file it read, the time it took and the counts of companies, pages and profiles. The monitor uses Node's HTTP client to fetch each public page, including X profiles.
-
-Expand a source to see its GET requests, redirects, response codes, timings and downloaded HTML size. A redirect adds a request. A shared page has one request chain and separate outcomes for each company. An HTTP 200 can still produce a parsing error or zero qualifying entries. **Extract**, **Filter** and **Result** show how the HTML became report entries.
-
-Molly saves these checks after each agent step in the local SQLite database. The HTTP log omits query strings, headers and response bodies. Earlier runs show only the results and timings they recorded.
-
-## Main agent and subagents
+## How it works
 
 | Component | Owns | Passes on |
 | --- | --- | --- |
-| [Watchlist](artifacts/watchlist.json) | Companies, public pages and X handles | The complete list of sources |
-| [Blueprint](blueprints/competitor-monitor.yaml) | Optional daily schedule, ordered agent names, tasks and options | A validated plan |
-| [Molly](agents/molly/agent.ts) | Chat, blueprint timers and the [generate_report tool](agents/molly/tools/generate_report.ts) | A blueprint run or a question for a subagent |
-| [Runner](lib/runner.ts) | Calls each step’s registered subagent in order | Findings for the next step, then one final report |
-| [Competitor monitor](agents/molly/subagents/competitor_monitor/lib/monitor.ts) | Fetches pages, extracts evidence and compares snapshots | Company and source findings |
-| [Store](lib/store.ts) | Run traces, snapshots and Markdown in SQLite | Run history and saved reports |
+| [Blueprint](blueprints/competitor-monitor.yaml) | Schedule and ordered tasks | The request for each agent |
+| [Molly](agents/molly/agent.ts) | Eve timer and chat | A request to the same [runner](agents/molly/run.ts) used by the dashboard |
+| [Competitor monitor](agents/molly/subagents/competitor_monitor/agent.ts) | Model, prompt and attachment | Tool requests, decisions about relevance and the finished Markdown |
+| [Tools](agents/molly/subagents/competitor_monitor/tools) | Watchlist access, source requests and the report destination | Evidence, errors and a proposed report |
+| [Store](db/runs.ts) | SQLite records | Saved Markdown, evidence links and traces |
 
-Molly is the only top-level Eve agent. Its [competitor_monitor subagent](agents/molly/subagents/competitor_monitor/agent.ts) owns the watchlist and source checks. In chat, Molly can delegate a watchlist question or an unsaved preview to this subagent. The [scan_sources tool](agents/molly/subagents/competitor_monitor/tools/scan_sources.ts) returns findings without starting a new blueprint.
+1. The [runner](agents/molly/run.ts) creates a run and sets the reporting window. It defaults to 24 hours. After a missed day the window can reach back to the last successful run, up to seven days.
+2. The [agent session](agents/molly/run.ts) loads the step's instructions and passes in its task, time window, attachment names and any handoff from the previous agent. The model can call tools repeatedly, in parallel or selectively. The loop stops on submission or after 24 turns, with a ten-minute timeout per step.
+3. `read_artifact` gives the model the actual JSON. The [reader](agents/molly/artifacts.ts) accepts regular files up to 5 MiB under `artifacts/`. The monitor can read its attached file only. The agent selects up to ten listed URLs per `fetch_web` call. The tool returns page text with dates and links, or a per-page error. It limits each excerpt to 4,500 characters.
+4. The prompt guides date checks, attribution, relevance, deduplication and writing. The model can make mistakes, so review the links before acting. A failed request leaves other tools available. The model should mention any coverage gaps.
+5. Only the final step has `write_artifact`. Its Markdown goes into `.molly/reports.sqlite` unchanged when the step finishes successfully. Finding URLs are checked against the evidence for the named company and power the action tracker. An invalid submission can be corrected in the same run. If the agent never submits a valid artifact, the trace records a failure and no new report appears.
 
-For a saved report, Molly’s tool, the dashboard and the timer all use the same runner. Each step calls the subagent’s TypeScript implementation directly. The scheduled and dashboard paths need no model login. Only Molly hosts channels and schedules.
+## Read a trace
 
-## How it works
-
-1. At 9 AM IST Eve starts the competitor blueprint. You can also click **Run blueprint** at any time. Both paths use the [loader](lib/blueprint.ts) to validate the YAML against the [subagent registry](agents/molly/lib/subagents.ts) and pass the plan to the same runner.
-2. The runner fixes the 24-hour window at the start of the run. The subagent calls [read_watchlist](agents/molly/subagents/competitor_monitor/tools/read_watchlist.ts) once. The tool reads and validates the local JSON file. A missing or invalid artifact stops the run before any HTTP requests and leaves a failed tool call in **Runs**.
-3. The [reader](agents/molly/subagents/competitor_monitor/lib/web.ts) checks public addresses on each request and redirect. The [extractor](agents/molly/subagents/competitor_monitor/lib/extract.ts) looks for headings, article links, pricing and posts by the specified X author. It sees only HTML available without login or client-side JavaScript.
-4. The monitor uses each item’s publication or update time. It filters out old, future and undated items before choosing the most recent entries. **Runs → Source checks** shows skipped items and page errors. A page can be readable and have zero recent updates.
-5. The runner records each step's duration and signal count. After the final step it saves the report and Markdown together in `.molly/reports.sqlite`. If a step throws, the runner stops and records the failure in **Runs**.
-
-## What counts as recent
-
-The [monitor blueprint](blueprints/competitor-monitor.yaml) sets `lookbackHours` to 24. A run started at 1 PM IST includes entries from 1 PM IST yesterday through 1 PM IST today. Overlapping runs can contain the same release while it is still in the window. Earlier reports stay unchanged.
-
-- Molly reads timestamps on the entry itself, including time zone offsets. For X it also checks the creation time encoded in the post ID.
-- On X, Molly looks for announcement wording such as “introducing” or “now available” and skips common recaps and previews. This keyword check can miss announcements or include unrelated posts.
-- If a source provides only a date, Molly uses the start of the day in IST as the earliest possible publication time and labels the entry **date only**. With a 24-hour window this includes today’s entries and leaves out yesterday’s entries with no time.
-- A newly discovered heading or an undated price is insufficient evidence of a recent change. Missing timestamps and inaccessible pages can leave gaps in coverage.
+Open **View run** from a report. Check the trigger, model, turn count and tool calls. Expand a source to see requests, redirects, time, status and cost where reported. A batch may send several requests, or none for an unlisted page. Counts refer to the sources the model requested. Older traces retain their original details. SQLite stores tool summaries and source checks. The model's private reasoning is never displayed.
 
 ## Reuse a subagent
 
-Add a YAML file under `blueprints/` whose filename matches its `name`. Reuse `competitor_monitor` and change the step's `options.signalsPerPage` to adjust the sample size. Run `pnpm validate` to check every blueprint. The UI lists the new blueprint automatically.
-
-To add a specialist, create `agents/molly/subagents/<name>/agent.ts` with a description and model, add its instructions and tools, then register its options schema and `run` function in [Molly’s registry](agents/molly/lib/subagents.ts). Use the same name in the blueprint’s `agent` field. Steps receive the task, time window, options, earlier reports and the previous step's findings. Each returns the company findings to pass forward. This first version runs sequentially and supports one Markdown report per run.
-
-The default scan samples up to three items per page and two per X profile. Signals are observations from the linked sources. Check the linked source before relying on a price, date or announcement.
+Add a YAML file under `blueprints/` whose filename matches its name. Declare the steps in order and run `pnpm validate`. To add a specialist, create its directory under `agents/molly/subagents/` and register its model, knowledge and available tools in [Molly's registry](agents/molly/blueprints.ts). The last step publishes one report. Chat previews do not receive a report destination.
 
 ## Change the watchlist
 
-Edit [watchlist.json](artifacts/watchlist.json). The next run reads the changed file without a rebuild. Give each entry a unique `name` and at least one public page or X handle. Use page addresses without a scheme and handles without `@`. Both `pages` and `x` are arrays. Shared news sites use company-specific text filters in [extract.ts](agents/molly/subagents/competitor_monitor/lib/extract.ts). Add a filter when adding a general news source. DevRev uses `own: true` to label its results as **Own moves**.
+Edit [watchlist.json](artifacts/watchlist.json). The next run reads the file without a rebuild. The monitor can read the entire artifact. The web tool accepts only addresses in `sources.web`. Other fields, including social handles, remain available as context. Set `own` to true for DevRev.
+
+```json
+[
+  {
+    "name": "Linear",
+    "domain": "linear.app",
+    "sources": { "web": ["linear.app/changelog", "linear.app/now"] }
+  }
+]
+```
+
+## Treg
+
+The [Eve connection](agents/molly/subagents/competitor_monitor/connections/treg.ts) allows catalog search and lookup only. Blueprint runs have no paid research tools.
 
 ## Verify
 
@@ -109,8 +114,8 @@ After building, run `pnpm exec eve info --agent molly` from the project root. Th
 
 | Symptom | Likely cause | Next step |
 | --- | --- | --- |
+| Agent failed | Expired login or model connection | Check Codex login and PATH in the process running Molly |
 | No recent signals | No qualifying entries had a date inside the window | Review **Source checks** for missing dates and unavailable pages |
 | HTTP error or no readable items | A site blocked requests, changed its markup or requires JavaScript | Open the source link and check the page or replace its address |
-| X scan takes time | Molly reads profiles one at a time | Leave the tab open until the report appears |
 
 This is a loopback-only app for a trusted machine. The dashboard has no authentication.

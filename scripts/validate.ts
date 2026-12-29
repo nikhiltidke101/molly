@@ -1,5 +1,4 @@
-import { blueprints } from "../lib/blueprint";
-import { scheduleLabel } from "../lib/schedule";
+import { blueprints, scheduleLabel } from "../agents/molly/blueprints";
 import { syncSchedules } from "./schedules";
 
 const catalog = blueprints();

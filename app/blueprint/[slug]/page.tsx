@@ -1,24 +1,20 @@
-import { Fragment } from "react";
 import { io } from "next/cache";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ArrowLeft, CalendarClock, ChevronRight, CodeXml, History, Workflow } from "lucide-react";
+import { blueprints, type Blueprint as Plan } from "@/agents/molly/blueprints";
+import { runs, sourceChecks, type Run } from "@/db/runs";
 import {
-  ArrowLeft,
-  ArrowRight,
-  CalendarClock,
-  FileText,
-  History,
-  ListChecks,
-  Radio,
-  Workflow,
-} from "lucide-react";
-import { blueprints, type Blueprint as Plan } from "@/lib/blueprint";
-import { runs } from "@/lib/store";
-import { loadWatchlist, watchlistArtifact, watchlistCounts, WatchlistError } from "@/lib/watchlist";
+  knowledge,
+  readAttached,
+  type Entry,
+} from "@/agents/molly/subagents/competitor_monitor/tools/read_artifact";
 import { RunBlueprint } from "../../controls";
-import { blueprintName, runUrl, watchlistSummary } from "../../format";
+import { blueprintName, dateTime, duration, runUrl, watchlistSummary } from "../../format";
 import { RunHistory } from "./runs";
 import { Schedule } from "./schedule";
+import { WorkflowView } from "./workflow";
+import { matchesPlan, workflowNodes } from "./workflow-model";
 
 export const metadata = { title: "Blueprint" };
 
@@ -28,6 +24,10 @@ export default async function Blueprint({ params, searchParams }: PageProps<"/bl
   if (!blueprint) notFound();
   const history = runs().filter((item) => item.blueprint === slug);
   const showRuns = tab === "runs";
+  const selected = typeof run === "string" ? run : undefined;
+  const selectedRun = selected && history.find((item) => item.id === selected);
+  const graphRun = selectedRun && matchesPlan(blueprint.plan, selectedRun) ? selectedRun.id : undefined;
+  const detailsUrl = "/blueprint/" + slug + (graphRun ? "?run=" + graphRun : "");
   const { schedule, steps } = blueprint.plan;
   const showSchedule = schedule && tab === "schedule";
   return (
@@ -40,10 +40,10 @@ export default async function Blueprint({ params, searchParams }: PageProps<"/bl
         <RunBlueprint blueprint={blueprint.plan.name} />
       </div>
       <nav className="tabs" aria-label="Blueprint">
-        <Link aria-current={!showRuns && !showSchedule ? "page" : undefined} href={"/blueprint/" + slug}>
+        <Link aria-current={!showRuns && !showSchedule ? "page" : undefined} href={detailsUrl}>
           <Workflow /> Details
         </Link>
-        <Link aria-current={showRuns ? "page" : undefined} href={runUrl(slug)}>
+        <Link aria-current={showRuns ? "page" : undefined} href={runUrl(slug, graphRun)}>
           <History /> Runs <span className="count">{history.length}</span>
         </Link>
         {schedule && (
@@ -56,7 +56,7 @@ export default async function Blueprint({ params, searchParams }: PageProps<"/bl
         )}
       </nav>
       {showRuns ? (
-        <RunHistory history={history} selected={typeof run === "string" ? run : undefined} />
+        <RunHistory history={history} selected={selected} />
       ) : showSchedule ? (
         <Schedule
           schedule={schedule}
@@ -64,103 +64,135 @@ export default async function Blueprint({ params, searchParams }: PageProps<"/bl
           last={history.find((item) => item.trigger === "scheduled")}
         />
       ) : (
-        <Details {...blueprint} />
+        <Details {...blueprint} history={history} selected={selected} />
       )}
     </>
   );
 }
 
-function Details({ plan, yaml }: { plan: Plan; yaml: string }) {
+function Details({
+  plan,
+  yaml,
+  history,
+  selected,
+}: {
+  plan: Plan;
+  yaml: string;
+  history: Run[];
+  selected?: string;
+}) {
+  const compatible = history.filter((run) => matchesPlan(plan, run));
+  const current = selected ? compatible.find((run) => run.id === selected) : compatible[0];
+  if (selected && selected !== "plan" && !current) notFound();
+
+  const nodes = workflowNodes(plan, current, current && sourceChecks(current.id));
   return (
     <>
-      <section className="panel blueprint">
-        <div className="eyebrow">
-          {plan.name} · v{plan.version}
-        </div>
-        <div className="flow">
-          <span>
-            <ListChecks />
-            watchlist.json
-          </span>
-          {plan.steps.map((step, index) => (
-            <Fragment key={index}>
-              <ArrowRight />
-              <span className="agent">
-                <Radio />
-                {step.agent}
-              </span>
-            </Fragment>
-          ))}
-          <ArrowRight />
-          <span>
-            <FileText />
-            {plan.output}
-          </span>
+      <WorkflowView
+        slug={plan.name}
+        nodes={nodes}
+        agentDetails={
+          plan.steps.some((step) => step.agent === "competitor_monitor")
+            ? { competitor_monitor: <WatchlistPreview /> }
+            : {}
+        }
+        options={compatible.map((run, index) => ({
+          id: run.id,
+          label: (index === 0 ? "Latest run" : "Run " + run.id.slice(0, 8)) + " · " + dateTime(run.at),
+        }))}
+        current={
+          current && {
+            id: current.id,
+            status: current.error
+              ? "Failed"
+              : !current.result
+                ? "Running"
+                : current.result.checked < current.result.total
+                  ? "Partial"
+                  : "Completed",
+            elapsed: current.finishedAt ? duration(current.finishedAt - current.at) : undefined,
+            href: runUrl(plan.name, current.id),
+          }
+        }
+      />
+      <div className="blueprint-notes">
+        <div className="blueprint-meta">
+          <code>
+            {plan.name} · v{plan.version}
+          </code>
+          <details>
+            <summary>
+              <CodeXml /> View YAML
+            </summary>
+            <pre>{yaml}</pre>
+          </details>
         </div>
         {plan.steps.map((step, index) => (
           <p key={index}>{step.task}</p>
         ))}
-        <details>
-          <summary>View YAML</summary>
-          <pre>{yaml}</pre>
-        </details>
-      </section>
-      <WatchlistPreview />
+      </div>
     </>
   );
 }
 
 function WatchlistPreview() {
   let watchlist;
+  let errorMessage;
   try {
-    watchlist = loadWatchlist();
+    const data = readAttached({ path: knowledge[0] });
+    if (Array.isArray(data)) watchlist = data as Entry[];
+    else errorMessage = "Expected a list in the attached JSON.";
   } catch (error) {
-    if (!(error instanceof WatchlistError)) throw error;
-    return (
-      <p className="panel watchlist-error trace-error" role="alert">
-        {error.message}
-      </p>
-    );
+    errorMessage = error instanceof Error ? error.message : "Cannot load the watchlist.";
   }
+  const counts = watchlist && {
+    companies: watchlist.length,
+    pages: watchlist.flatMap((c) => c.sources?.web ?? []).length,
+    profiles: watchlist.flatMap((c) => c.sources?.x ?? []).length,
+  };
   return (
-    <>
-      <div className="row heading artifact-heading">
-        <div>
-          <h2>Watchlist</h2>
-          <div className="artifact-name">{watchlistArtifact}</div>
-        </div>
-        <small>{watchlistSummary(watchlistCounts(watchlist))}</small>
-      </div>
-      <div className="panel watchlist">
-        {watchlist.map((c) => (
-          <article key={c.name}>
-            <strong>
-              {c.name} {c.own && "· Own moves"}
-            </strong>
-            <div>
-              {c.pages.map((site) => (
-                <a key={site} href={"https://" + site} target="_blank" rel="noreferrer">
-                  {site}
-                </a>
-              ))}
-            </div>
-            {c.feeds.length > 0 && (
+    <details className="agent-watchlist">
+      <summary>
+        <ChevronRight aria-hidden="true" />
+        Current watchlist
+        {counts && <small>{watchlistSummary(counts)}</small>}
+      </summary>
+      <code>{knowledge[0]}</code>
+      {errorMessage && (
+        <p className="panel watchlist-error trace-error" role="alert">
+          {errorMessage}
+        </p>
+      )}
+      {watchlist && (
+        <div className="panel watchlist">
+          {watchlist.map((c) => (
+            <article key={c.name}>
+              <strong>
+                {c.name} {c.own && "· Own moves"}
+              </strong>
               <div>
-                {c.feeds.map((feed) => (
-                  <code key={feed}>{feed}</code>
+                {c.sources?.web?.map((site) => (
+                  <a
+                    key={site}
+                    href={/^https?:\/\//.test(site) ? site : "https://" + site}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {site}
+                  </a>
                 ))}
               </div>
-            )}
-            <div>
-              {c.x.map((x) => (
-                <a href={"https://x.com/" + x} target="_blank" rel="noreferrer" key={x}>
-                  @{x}
-                </a>
-              ))}
-            </div>
-          </article>
-        ))}
-      </div>
-    </>
+              <div>
+                {c.sources?.x?.map((x) => (
+                  <a href={"https://x.com/" + x} target="_blank" rel="noreferrer" key={x}>
+                    @{x}
+                  </a>
+                ))}
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+    </details>
   );
 }
