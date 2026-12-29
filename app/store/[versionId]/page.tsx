@@ -1,3 +1,4 @@
+import { ReportReviews } from "@/app/goals/report-reviews";
 import { Children, type ReactNode } from "react";
 import { io } from "next/cache";
 import Link from "next/link";
@@ -129,6 +130,7 @@ export default async function StoreVersion({ params, searchParams }: {
           </details>
         )}
       </div>
+      <ReportReviews versionId={item.versionId}/>
       {item.format === "md" ? (
         <>
           <details className={styles.choose} open={!!page} id="evidence">
