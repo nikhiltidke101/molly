@@ -4,15 +4,15 @@ import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { PageReader } from "../agents/molly/lib/subagents";
-import { migrations } from "../lib/migrations";
-import { markdown } from "../lib/report";
-import { runBlueprint } from "../lib/runner";
-import { lastSuccessEnd, recordSuccess, runs } from "../lib/store";
-import { watchlistArtifact, type WatchlistInput } from "../lib/watchlist";
-import { catchUpWindow, maxCatchUpHours, reportWindow } from "../lib/window";
+import { fixture, read, write } from "./model";
+import { migrations } from "../db/migrations";
 
-function temporaryDatabase(t: TestContext, entries: WatchlistInput = []) {
+import { runBlueprint } from "../agents/molly/run";
+import { lastSuccessEnd, runs } from "../db/runs";
+import { knowledge } from "../agents/molly/subagents/competitor_monitor/agent";
+import { catchUpWindow, maxCatchUpHours, reportWindow } from "../agents/molly/reports";
+
+function temporaryDatabase(t: TestContext, entries: unknown[] = []) {
   const old = process.env.MOLLY_DATA_DIR;
   const dir = mkdtempSync(join(tmpdir(), "molly-store-"));
   process.env.MOLLY_DATA_DIR = dir;
@@ -20,7 +20,7 @@ function temporaryDatabase(t: TestContext, entries: WatchlistInput = []) {
   mkdirSync(join(dir, "blueprints"));
   mkdirSync(join(dir, "artifacts"));
   copyFileSync("blueprints/competitor-monitor.yaml", join(dir, "blueprints/competitor-monitor.yaml"));
-  writeFileSync(join(dir, watchlistArtifact), JSON.stringify(entries));
+  writeFileSync(join(dir, knowledge[0]), JSON.stringify(entries));
   process.chdir(dir);
   t.after(() => {
     process.chdir(cwd);
@@ -57,13 +57,23 @@ test("a fresh database is migrated forward, in WAL, with entity tables", (t) => 
   db.close();
 });
 
+function seedWatermark(file: string, end: number) {
+  const db = new DatabaseSync(file);
+  try {
+    db.prepare("INSERT OR REPLACE INTO watermarks VALUES (?,?,?)").run("competitor-monitor", end, end);
+  } finally {
+    db.close();
+  }
+}
+
 test("migrations run once and keep existing rows", (t) => {
   const file = temporaryDatabase(t);
-  recordSuccess("competitor-monitor", 1_700_000_000_000);
+  runs();
+  seedWatermark(file, 1_700_000_000_000);
   // Reopening the database must not re-apply a migration or lose the watermark.
   assert.equal(lastSuccessEnd("competitor-monitor"), 1_700_000_000_000);
   assert.equal(lastSuccessEnd("competitor-monitor"), 1_700_000_000_000);
-  recordSuccess("competitor-monitor", 1_700_000_100_000);
+  seedWatermark(file, 1_700_000_100_000);
   assert.equal(lastSuccessEnd("competitor-monitor"), 1_700_000_100_000);
   const db = new DatabaseSync(file);
   assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 3);
@@ -89,15 +99,15 @@ test("accounts and signals are keyed by domain, URL and content hash", (t) => {
   db.exec(
     "INSERT INTO signals VALUES ('sig_b', 'url_a', 'evt_b', 'linear.app', 'https://linear.app/x', 'Newer', 'h2', 'linear.app/changelog', 2, 2, 1)",
   );
-  db.exec(
-    "INSERT INTO plays VALUES ('play_1', 'displacement', 'sig_b', 'linear.app', 'proposed', 1, 1)",
-  );
+  db.exec("INSERT INTO plays VALUES ('play_1', 'displacement', 'sig_b', 'linear.app', 'proposed', 1, 1)");
   assert.throws(() =>
     db.exec("INSERT INTO plays VALUES ('play_2', 'displacement', 'sig_b', 'linear.app', 'sent', 1, 1)"),
   );
   db.exec("INSERT INTO activities VALUES ('act_1', 'play_1', 'slack', 'queued', 'play_1:slack', NULL, 1, 1)");
   assert.throws(() =>
-    db.exec("INSERT INTO activities VALUES ('act_2', 'play_1', 'slack', 'queued', 'play_1:slack', NULL, 1, 1)"),
+    db.exec(
+      "INSERT INTO activities VALUES ('act_2', 'play_1', 'slack', 'queued', 'play_1:slack', NULL, 1, 1)",
+    ),
   );
   db.close();
 });
@@ -114,21 +124,21 @@ test("the catch-up window reaches back a missed day and stops at a week", () => 
 });
 
 test("a run after a sleeping Mac catches up and then returns to daily windows", async (t) => {
-  temporaryDatabase(t, [{ name: "Linear", domain: "linear.app", pages: ["linear.app/changelog"], x: [] }]);
+  const file = temporaryDatabase(t, [
+    { name: "Linear", domain: "linear.app", sources: { web: ["linear.app/changelog"] } },
+  ]);
   const threeDaysAgo = Date.now() - 3 * 86_400_000;
-  recordSuccess("competitor-monitor", threeDaysAgo);
-  const read: PageReader = async () => ({
-    url: "https://linear.app/changelog",
-    html:
-      '<html><body><article><time datetime="' +
-      new Date().toISOString() +
-      '"></time><h2><a href="/x">New team controls</a></h2></article></body></html>',
-  });
-  const { report } = await runBlueprint("competitor-monitor", { read });
+  runs();
+  seedWatermark(file, threeDaysAgo);
+  const model = fixture(read, write("# A"), read, write("# B"));
+  const { report } = await runBlueprint("competitor-monitor", { model });
   assert.ok(report.window!.start <= threeDaysAgo);
-  assert.match(markdown(report), /Last 7[23] hours/);
+  assert.match(
+    JSON.stringify(model.doStreamCalls[0].prompt),
+    new RegExp(new Date(threeDaysAgo).toISOString()),
+  );
   assert.ok(lastSuccessEnd("competitor-monitor")! >= report.at);
 
-  const second = (await runBlueprint("competitor-monitor", { read })).report;
+  const second = (await runBlueprint("competitor-monitor", { model })).report;
   assert.equal(second.window!.start, second.at - 86_400_000);
 });

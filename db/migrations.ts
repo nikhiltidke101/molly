@@ -1,3 +1,5 @@
+import { signals, summary, type Report } from "../agents/molly/reports";
+import type { Run } from "./runs";
 import type { DatabaseSync } from "node:sqlite";
 
 // Forward-only schema changes. Each migration runs once, in order, inside a
@@ -99,5 +101,43 @@ export function migrate(db: DatabaseSync) {
       throw error;
     }
   }
-  return migrations.at(-1)!.version;
+  // Index pre-trace snapshots once, preserving the original JSON and leaving unknown times unset.
+  const legacy = db.prepare("SELECT data FROM reports WHERE id NOT IN (SELECT id FROM runs)").all();
+  for (const row of legacy) {
+    const report: Report = JSON.parse(String(row.data));
+    const result = summary(report);
+    const run: Run = {
+      id: report.id,
+      at: report.at,
+      version: report.version,
+      blueprint: "competitor-monitor",
+      steps: [{ agent: "competitor_monitor" }],
+      result,
+    };
+    db.prepare("INSERT OR IGNORE INTO runs (id, data, markdown) VALUES (?, ?, ?)").run(
+      report.id,
+      JSON.stringify(run),
+      snapshotText(report, result.title),
+    );
+  }
+}
+
+// Only records that have no saved Markdown ever use this migration.
+function snapshotText(report: Report, title: string) {
+  const lines = ["# " + title, "", new Date(report.at).toISOString()];
+  for (const company of report.companies) {
+    lines.push("", "## " + (company.own ? "Own moves · " : "") + company.name, "");
+    for (const source of company.sources) {
+      const items = signals(source, report.window);
+      if (!items.length) {
+        lines.push("- " + source.site + " — " + (source.error ?? source.unavailable?.note ?? "No updates"));
+      }
+      for (const item of items) {
+        const label = item.title.replace(/[\[\]\\<>`*_]/g, "\\$&");
+        const url = item.url.replaceAll("(", "%28").replaceAll(")", "%29");
+        lines.push(`- [${label}](${url})${item.date ? " · " + item.date : ""}`);
+      }
+    }
+  }
+  return lines.join("\n") + "\n";
 }

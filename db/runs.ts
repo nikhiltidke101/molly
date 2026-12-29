@@ -2,9 +2,9 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { migrate } from "./migrations";
-import { projectRoot } from "./paths";
-import { markdown, summary, type Report } from "./report";
-import type { SourceCheck, ToolCall, Trigger } from "./trace";
+import { projectRoot } from "../agents/molly/artifacts";
+import { summary, type Report } from "../agents/molly/reports";
+import type { SourceCheck, ToolCall, Trigger } from "../agents/molly/trace";
 
 export type StepTrace = {
   agent: string;
@@ -13,6 +13,8 @@ export type StepTrace = {
   finishedAt?: number;
   error?: string;
   signals?: number;
+  model?: string;
+  turns?: number;
 };
 
 // One run can produce one report. They share an ID so a report always links back to its trace.
@@ -41,37 +43,10 @@ function withDatabase<T>(work: (db: DatabaseSync) => T) {
       db.exec("PRAGMA journal_mode=WAL");
     } catch {}
     migrate(db);
-    // Index pre-trace snapshots once, preserving the original JSON and leaving unknown times unset.
-    const legacy = db.prepare("SELECT data FROM reports WHERE id NOT IN (SELECT id FROM runs)").all();
-    for (const row of legacy) {
-      const report: Report = JSON.parse(String(row.data));
-      const run: Run = {
-        id: report.id,
-        at: report.at,
-        version: report.version,
-        blueprint: "competitor-monitor",
-        steps: [{ agent: "competitor_monitor" }],
-        result: summary(report),
-      };
-      db.prepare("INSERT OR IGNORE INTO runs (id, data, markdown) VALUES (?, ?, ?)").run(
-        report.id,
-        JSON.stringify(run),
-        markdown(report),
-      );
-    }
     return work(db);
   } finally {
     db.close();
   }
-}
-
-export function reports(id?: string): Report[] {
-  return withDatabase((db) => {
-    const rows = id
-      ? db.prepare("SELECT data FROM reports WHERE id=?").all(id)
-      : db.prepare("SELECT data FROM reports ORDER BY rowid DESC").all();
-    return rows.map((row) => JSON.parse(String(row.data)));
-  });
 }
 
 // Earlier versions stored the single agent directly on the run.
@@ -109,21 +84,19 @@ export function sourceChecks(runId: string) {
 
 export function savedReport(id: string) {
   return withDatabase((db) => {
-    const row = db.prepare("SELECT data, markdown FROM runs WHERE id=? AND markdown IS NOT NULL").get(id);
-    if (row) return { run: decodeRun(String(row.data)), markdown: String(row.markdown) };
-  });
-}
-
-export function reportHistory(blueprint: string): Report[] {
-  return withDatabase((db) =>
-    db
+    const row = db
       .prepare(
-        `SELECT reports.data FROM reports JOIN runs ON runs.id = reports.id
-      WHERE json_extract(runs.data, '$.blueprint') = ? ORDER BY reports.rowid DESC`,
+        `SELECT runs.data, runs.markdown, reports.data AS report
+       FROM runs LEFT JOIN reports USING (id) WHERE runs.id=? AND runs.markdown IS NOT NULL`,
       )
-      .all(blueprint)
-      .map((row) => JSON.parse(String(row.data))),
-  );
+      .get(id);
+    if (row)
+      return {
+        run: decodeRun(String(row.data)),
+        markdown: String(row.markdown),
+        report: row.report ? (JSON.parse(String(row.report)) as Report) : undefined,
+      };
+  });
 }
 
 // The watermark records the end of the window covered by the last successful run,
@@ -133,18 +106,6 @@ export function lastSuccessEnd(name: string) {
     const row = db.prepare("SELECT last_success_end FROM watermarks WHERE name=?").get(name);
     return row ? Number(row.last_success_end) : undefined;
   });
-}
-
-export function recordSuccess(name: string, at: number) {
-  withDatabase((db) =>
-    db
-      .prepare(
-        `INSERT INTO watermarks (name, last_success_end, updated_at) VALUES (?, ?, ?)
-      ON CONFLICT(name) DO UPDATE SET last_success_end = excluded.last_success_end,
-        updated_at = excluded.updated_at`,
-      )
-      .run(name, at, Date.now()),
-  );
 }
 
 export function saveRun(run: Run) {
@@ -158,9 +119,8 @@ export function saveRun(run: Run) {
   );
 }
 
-export function saveReport(run: Run, report: Report) {
-  const document = markdown(report);
-  const completed: Run = { ...run, finishedAt: Date.now(), result: summary(report) };
+export function saveReport(run: Run, report: Report, document: string) {
+  const completed = { ...run, finishedAt: Date.now(), result: summary(report) } satisfies Run;
   withDatabase((db) => {
     db.exec("BEGIN IMMEDIATE");
     db.prepare("INSERT INTO reports (id, data) VALUES (?, ?)").run(report.id, JSON.stringify(report));
@@ -169,7 +129,13 @@ export function saveReport(run: Run, report: Report) {
       document,
       run.id,
     );
+    if (report.window) {
+      db.prepare(
+        `INSERT INTO watermarks (name, last_success_end, updated_at) VALUES (?, ?, ?)
+        ON CONFLICT(name) DO UPDATE SET last_success_end = MAX(last_success_end, excluded.last_success_end),
+          updated_at = excluded.updated_at`,
+      ).run(run.blueprint, report.window.end, completed.finishedAt);
+    }
     db.exec("COMMIT");
   });
-  return document;
 }

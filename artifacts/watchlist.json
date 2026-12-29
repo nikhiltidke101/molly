@@ -1,42 +1,308 @@
 [
-  {"name":"Glean","domain":"glean.com","x":["glean","jainarvind"],"pages":["docs.glean.com/release-notes","glean.com/blog"]},
-  {"name":"Slack / Salesforce","domain":"slack.com","x":["SlackHQ"],"pages":["slack.com/blog/news","salesforce.com/news"]},
-  {"name":"Microsoft 365 Copilot","domain":"microsoft.com","x":["MSFTCopilot"],"pages":["devblogs.microsoft.com/microsoft365dev","microsoft.com/en-us/copilot/pricing/enterprise","techcommunity.microsoft.com"]},
-  {"name":"ChatGPT Enterprise","domain":"openai.com","feeds":["github:openai/openai-node"],"x":["OpenAI"],"pages":["help.openai.com/en/articles/10128477","openai.com/index"]},
-  {"name":"Claude Enterprise","domain":"anthropic.com","x":["claudeai","AnthropicAI"],"pages":["support.claude.com/en/articles/12138966-release-notes","claude.com/changelog"]},
-  {"name":"Gemini Enterprise","domain":"google.com","x":["GeminiApp"],"pages":["docs.cloud.google.com/gemini/enterprise/docs/release-notes"]},
-  {"name":"Atlassian Rovo","domain":"atlassian.com","x":["Atlassian"],"pages":["atlassian.com/blog"]},
-  {"name":"Notion","domain":"notion.com","feeds":["github:makenotion/notion-sdk-js"],"x":["NotionHQ"],"pages":["notion.com/releases"]},
-  {"name":"Lindy","domain":"lindy.ai","x":["getlindy","Altimor"],"pages":["lindy.ai/pricing"]},
-  {"name":"Dust","domain":"dust.tt","x":["DustHQ","gabhubert"],"pages":["docs.dust.tt/docs/changelog","dust.tt/home/pricing"]},
-  {"name":"Fin","domain":"fin.ai","x":["fin_ai"],"pages":["fin.ai/blog","fin.ai/updates"]},
-  {"name":"ServiceNow Otto","domain":"servicenow.com","x":["ServiceNow"],"pages":["newsroom.servicenow.com","community.moveworks.com/product-updates"]},
-  {"name":"WRITER","domain":"writer.com","x":["Get_Writer","may_habib"],"pages":["writer.com/blog"]},
-  {"name":"Sierra","domain":"sierra.ai","x":["SierraPlatform","btaylor"],"pages":["sierra.ai/blog"]},
-  {"name":"Decagon","domain":"decagon.ai","x":["DecagonAI","thejessezhang"],"pages":["decagon.ai/blog"]},
-  {"name":"Giga","domain":"giga.ai","x":["GigaAI","varunvummadi"],"pages":["giga.ai/news","giga.ai/cli"]},
-  {"name":"Town","domain":"town.com","x":["TownAI","jgreze"],"pages":["town.com/press","town.com/stories","town.com/pricing"]},
-  {"name":"Scuba","domain":"scuba.app","x":["withscuba","noah_weiss"],"pages":["scuba.app/blog"]},
-  {"name":"Merge","domain":"merge.dev","x":["merge_api","shensi"],"pages":["merge.dev/blog","merge.dev/pricing/workforce"]},
-  {"name":"Pylon","domain":"usepylon.com","x":["usepylon","marty_kausas"],"pages":["usepylon.com/changelog","usepylon.com/blog","usepylon.com/pricing"]},
-  {"name":"Linear","domain":"linear.app","feeds":["github:linear/linear"],"x":["linear","karrisaarinen"],"pages":["linear.app/changelog","linear.app/now"]},
-  {"name":"Wonderful","domain":"wonderful.ai","x":["wonderful_ai"],"pages":["wonderful.ai","calcalistech.com"]},
-  {"name":"Parloa","domain":"parloa.com","x":["parloa_ai","maltekosub"],"pages":["parloa.com/parloa-in-the-press"]},
-  {"name":"Serval","domain":"serval.com","x":["getserval","jakeserval"],"pages":["serval.com","thenextweb.com"]},
-  {"name":"Ema","domain":"ema.ai","x":["Ema_Unlimited","surojit"],"pages":["ema.ai/blog"]},
-  {"name":"Harmony","domain":"harmony.io","x":["harmonyio_","nitzanshapira"],"pages":["harmony.io/press"]},
-  {"name":"Leena AI","domain":"leena.ai","x":["LeenaAI_"],"pages":["prnewswire.com","bvp.com/atlas"]},
-  {"name":"Atomicwork","domain":"atomicwork.com","x":["atomicworkhq","kirandarisi"],"pages":["atomicwork.com/blog"]},
-  {"name":"Siit","domain":"siit.io","x":["siitapp"],"pages":["siit.io/blog"]},
-  {"name":"Zendesk Employee Service","domain":"zendesk.com","x":[],"pages":["zendesk.com/newsroom"]},
-  {"name":"Freshworks","domain":"freshworks.com","x":[],"pages":["ir.freshworks.com"]},
-  {"name":"Databricks Genie","domain":"databricks.com","x":["databricks","alighodsi"],"pages":["databricks.com/company/newsroom","databricks.com/blog"]},
-  {"name":"Fireflies","domain":"fireflies.ai","x":["firefliesai","krishramineni"],"pages":["fireflies.ai/blog","globenewswire.com"]},
-  {"name":"Grok Bot (xAI)","domain":"x.ai","x":["xai"],"pages":["x.ai/news"]},
-  {"name":"Future Secure AI","domain":"futuresecure.ai","x":[],"pages":["futuresecure.ai","dealroom.co/news"]},
-  {"name":"Perplexity","domain":"perplexity.ai","x":["perplexity_ai","AravSrinivas"],"pages":["perplexity.ai/hub/blog","perplexity.ai/help-center"]},
-  {"name":"Dreamteam","domain":"dreamteam.ai","x":["DreamteamAICRM","anandv2409"],"pages":["dreamteam.ai/blog","techcrunch.com"]},
-  {"name":"Edra","domain":"edra.ai","x":["edra_ai","EugenAlpeza"],"pages":["edra.ai","dealroom.co/news","stories.eqtventures.com"]},
-  {"name":"Cognition","domain":"cognition.ai","x":["cognition","ScottWu46","walden_yan"],"pages":["cognition.com/blog","devin.ai/blog","devin.ai/pricing"]},
-  {"name":"DevRev","domain":"devrev.ai","own":true,"x":["devrev"],"pages":["status.devrev.ai","devrev.ai/blog","investor.cdw.com","openai.com/index"]}
+  {
+    "name": "Glean",
+    "domain": "glean.com",
+    "sources": {
+      "web": ["docs.glean.com/release-notes", "glean.com/blog"],
+      "x": ["glean", "jainarvind"],
+      "news": { "domains": ["glean.com"] },
+      "linkedin": { "queries": ["Glean enterprise search"] },
+      "youtube": { "queries": ["Glean enterprise search"] },
+      "reddit": { "queries": ["Glean enterprise search"] },
+      "hackernews": { "queries": ["Glean enterprise search"] }
+    }
+  },
+  {
+    "name": "Slack / Salesforce",
+    "domain": "slack.com",
+    "sources": {
+      "web": ["slack.com/blog/news", "salesforce.com/news"],
+      "x": ["SlackHQ"],
+      "news": { "domains": ["slack.com"] }
+    }
+  },
+  {
+    "name": "Lindy",
+    "domain": "lindy.ai",
+    "sources": {
+      "web": ["lindy.ai/pricing"],
+      "x": ["getlindy", "Altimor"],
+      "news": { "domains": ["lindy.ai"] }
+    }
+  },
+  {
+    "name": "Dust",
+    "domain": "dust.tt",
+    "sources": {
+      "web": ["docs.dust.tt/docs/changelog", "dust.tt/home/pricing"],
+      "x": ["DustHQ", "gabhubert"],
+      "news": { "domains": ["dust.tt"] }
+    }
+  },
+  {
+    "name": "Fin",
+    "domain": "fin.ai",
+    "sources": {
+      "web": ["fin.ai/blog", "fin.ai/updates"],
+      "x": ["fin_ai"],
+      "news": { "domains": ["fin.ai"] }
+    }
+  },
+  {
+    "name": "ServiceNow Otto",
+    "domain": "servicenow.com",
+    "sources": {
+      "web": [
+        "newsroom.servicenow.com",
+        "community.moveworks.com/product-updates"
+      ],
+      "x": ["ServiceNow"],
+      "news": { "domains": ["servicenow.com"] }
+    }
+  },
+  {
+    "name": "Sierra",
+    "domain": "sierra.ai",
+    "sources": {
+      "web": ["sierra.ai/blog"],
+      "x": ["SierraPlatform", "btaylor"],
+      "news": { "domains": ["sierra.ai"] }
+    }
+  },
+  {
+    "name": "Decagon",
+    "domain": "decagon.ai",
+    "sources": {
+      "web": ["decagon.ai/blog"],
+      "x": ["DecagonAI", "thejessezhang"],
+      "news": { "domains": ["decagon.ai"] }
+    }
+  },
+  {
+    "name": "Giga",
+    "domain": "giga.ai",
+    "sources": {
+      "web": ["giga.ai/news", "giga.ai/cli"],
+      "x": ["GigaAI", "varunvummadi"],
+      "news": { "domains": ["giga.ai"] }
+    }
+  },
+  {
+    "name": "Town",
+    "domain": "town.com",
+    "sources": {
+      "web": ["town.com/press", "town.com/stories", "town.com/pricing"],
+      "x": ["TownAI", "jgreze"],
+      "news": { "domains": ["town.com"] }
+    }
+  },
+  {
+    "name": "Scuba",
+    "domain": "scuba.app",
+    "sources": {
+      "web": ["scuba.app/blog"],
+      "x": ["withscuba", "noah_weiss"],
+      "news": { "domains": ["scuba.app"] }
+    }
+  },
+  {
+    "name": "Merge",
+    "domain": "merge.dev",
+    "sources": {
+      "web": ["merge.dev/blog", "merge.dev/pricing/workforce"],
+      "x": ["merge_api", "shensi"],
+      "news": { "domains": ["merge.dev"] }
+    }
+  },
+  {
+    "name": "Pylon",
+    "domain": "usepylon.com",
+    "sources": {
+      "web": [
+        "usepylon.com/changelog",
+        "usepylon.com/blog",
+        "usepylon.com/pricing"
+      ],
+      "x": ["usepylon", "marty_kausas"],
+      "news": { "domains": ["usepylon.com"] }
+    }
+  },
+  {
+    "name": "Linear",
+    "domain": "linear.app",
+    "sources": {
+      "web": ["linear.app/changelog", "linear.app/now"],
+      "x": ["linear", "karrisaarinen"],
+      "github": ["linear/linear"],
+      "news": { "domains": ["linear.app"] }
+    }
+  },
+  {
+    "name": "Wonderful",
+    "domain": "wonderful.ai",
+    "sources": {
+      "web": ["wonderful.ai", "calcalistech.com"],
+      "x": ["wonderful_ai"],
+      "news": { "domains": ["wonderful.ai"] }
+    }
+  },
+  {
+    "name": "Serval",
+    "domain": "serval.com",
+    "sources": {
+      "web": ["serval.com", "thenextweb.com"],
+      "x": ["getserval", "jakeserval"],
+      "news": { "domains": ["serval.com"] }
+    }
+  },
+  {
+    "name": "Ema",
+    "domain": "ema.ai",
+    "sources": {
+      "web": ["ema.ai/blog"],
+      "x": ["Ema_Unlimited", "surojit"],
+      "news": { "domains": ["ema.ai"] }
+    }
+  },
+  {
+    "name": "Harmony",
+    "domain": "harmony.io",
+    "sources": {
+      "web": ["harmony.io/press"],
+      "x": ["harmonyio_", "nitzanshapira"],
+      "news": { "domains": ["harmony.io"] }
+    }
+  },
+  {
+    "name": "Leena AI",
+    "domain": "leena.ai",
+    "sources": {
+      "web": ["prnewswire.com", "bvp.com/atlas"],
+      "x": ["LeenaAI_"],
+      "news": { "domains": ["leena.ai"] }
+    }
+  },
+  {
+    "name": "Atomicwork",
+    "domain": "atomicwork.com",
+    "sources": {
+      "web": ["atomicwork.com/blog"],
+      "x": ["atomicworkhq", "kirandarisi"],
+      "news": { "domains": ["atomicwork.com"] }
+    }
+  },
+  {
+    "name": "Siit",
+    "domain": "siit.io",
+    "sources": {
+      "web": ["siit.io/blog"],
+      "x": ["siitapp"],
+      "news": { "domains": ["siit.io"] }
+    }
+  },
+  {
+    "name": "Zendesk Employee Service",
+    "domain": "zendesk.com",
+    "sources": {
+      "web": ["zendesk.com/newsroom"],
+      "x": [],
+      "news": { "domains": ["zendesk.com"] }
+    }
+  },
+  {
+    "name": "Freshworks",
+    "domain": "freshworks.com",
+    "sources": {
+      "web": ["ir.freshworks.com"],
+      "x": [],
+      "news": { "domains": ["freshworks.com"] }
+    }
+  },
+  {
+    "name": "Databricks Genie",
+    "domain": "databricks.com",
+    "sources": {
+      "web": ["databricks.com/company/newsroom", "databricks.com/blog"],
+      "x": ["databricks", "alighodsi"],
+      "news": { "domains": ["databricks.com"] }
+    }
+  },
+  {
+    "name": "Fireflies",
+    "domain": "fireflies.ai",
+    "sources": {
+      "web": ["fireflies.ai/blog", "globenewswire.com"],
+      "x": ["firefliesai", "krishramineni"],
+      "news": { "domains": ["fireflies.ai"] }
+    }
+  },
+  {
+    "name": "Grok Bot (xAI)",
+    "domain": "x.ai",
+    "sources": {
+      "web": ["x.ai/news"],
+      "x": ["xai"],
+      "news": { "domains": ["x.ai"] }
+    }
+  },
+  {
+    "name": "Future Secure AI",
+    "domain": "futuresecure.ai",
+    "sources": {
+      "web": ["futuresecure.ai", "dealroom.co/news"],
+      "x": [],
+      "news": { "domains": ["futuresecure.ai"] }
+    }
+  },
+  {
+    "name": "Perplexity",
+    "domain": "perplexity.ai",
+    "sources": {
+      "web": ["perplexity.ai/hub/blog", "perplexity.ai/help-center"],
+      "x": ["perplexity_ai", "AravSrinivas"],
+      "news": { "domains": ["perplexity.ai"] }
+    }
+  },
+  {
+    "name": "Dreamteam",
+    "domain": "dreamteam.ai",
+    "sources": {
+      "web": ["dreamteam.ai/blog", "techcrunch.com"],
+      "x": ["DreamteamAICRM", "anandv2409"],
+      "news": { "domains": ["dreamteam.ai"] }
+    }
+  },
+  {
+    "name": "Edra",
+    "domain": "edra.ai",
+    "sources": {
+      "web": ["edra.ai", "dealroom.co/news", "stories.eqtventures.com"],
+      "x": ["edra_ai", "EugenAlpeza"],
+      "news": { "domains": ["edra.ai"] }
+    }
+  },
+  {
+    "name": "Cognition",
+    "domain": "cognition.ai",
+    "sources": {
+      "web": ["cognition.com/blog", "devin.ai/blog", "devin.ai/pricing"],
+      "x": ["cognition", "ScottWu46", "walden_yan"],
+      "news": { "domains": ["cognition.ai"] }
+    }
+  },
+  {
+    "name": "DevRev",
+    "domain": "devrev.ai",
+    "own": true,
+    "sources": {
+      "web": [
+        "status.devrev.ai",
+        "devrev.ai/blog",
+        "investor.cdw.com",
+        "openai.com/index"
+      ],
+      "x": ["devrev"],
+      "news": { "domains": ["devrev.ai"] }
+    }
+  }
 ]

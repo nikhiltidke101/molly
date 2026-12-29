@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   devIndicators: false,
+  serverExternalPackages: ["eve"],
   redirects() {
     return [{ source: "/report/:path*", destination: "/reports/:path*", permanent: true }];
   },

@@ -1,9 +1,8 @@
 import { io } from "next/cache";
 import Link from "next/link";
 import { ArrowRight, CalendarClock, History, Radio } from "lucide-react";
-import { blueprints } from "@/lib/blueprint";
-import { scheduleLabel } from "@/lib/schedule";
-import { runs } from "@/lib/store";
+import { blueprints, scheduleLabel } from "@/agents/molly/blueprints";
+import { runs } from "@/db/runs";
 import { blueprintName, dateTime, runUrl } from "../format";
 
 export const metadata = { title: "Blueprints" };

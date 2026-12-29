@@ -10,12 +10,21 @@ import {
   Radio,
   Wrench,
 } from "lucide-react";
-import { signals, type Report } from "@/lib/report";
-import type { SourceCheck } from "@/lib/trace";
-import { windowLabel } from "@/lib/window";
-import { reports, sourceChecks, type Run, type StepTrace } from "@/lib/store";
+import { signals, type Report, windowLabel } from "@/agents/molly/reports";
+import type { SourceCheck, ToolCall } from "@/agents/molly/trace";
+import { savedReport, sourceChecks, type Run, type StepTrace } from "@/db/runs";
 import { dateTime, duration, runUrl, watchlistSummary } from "../../format";
 import { SourceChecks } from "./source-checks";
+
+function ToolStatus({ call }: { call: ToolCall }) {
+  if (call.error) return <span className="badge failed">Failed</span>;
+  const { batch } = call;
+  if (batch?.total === 0) return <span className="badge">No matching sources</span>;
+  if (batch && batch.unavailable === batch.total) return <span className="badge partial">Not fetched</span>;
+  if (batch?.failed) return <span className="badge partial">Source errors</span>;
+  if (batch?.unavailable) return <span className="badge partial">Partial</span>;
+  return <span className="badge complete">Tool call</span>;
+}
 
 function Status({ run }: { run: Run }) {
   const { result } = run;
@@ -81,6 +90,7 @@ function stepStatus(step: StepTrace, run: Run) {
   if (step.error) return step.tools?.some((call) => call.error) ? "Stopped during tool call" : step.error;
   if (step.startedAt !== undefined && step.finishedAt !== undefined) {
     const elapsed = duration(step.finishedAt - step.startedAt);
+    if (step.signals === undefined) return elapsed + " · Handoff";
     return elapsed + " · " + step.signals + (step.signals === 1 ? " signal" : " signals");
   }
   if (run.result) return "Completed";
@@ -117,10 +127,10 @@ function Activity({ checks }: { checks: SourceCheck[] }) {
   return (
     <p className="activity">
       <strong>
-        {requests} HTTP GET {requests === 1 ? "request" : "requests"}
+        {requests} HTTP {requests === 1 ? "request" : "requests"}
       </strong>
       {" · "}
-      {parsed} {parsed === 1 ? "source" : "sources"} parsed and filtered
+      {parsed} {parsed === 1 ? "source" : "sources"} parsed
       {skipped > 0 && " · " + skipped + " skipped"}
       {unread > 0 && " · " + unread + " not fetched"}
     </p>
@@ -130,7 +140,7 @@ function Activity({ checks }: { checks: SourceCheck[] }) {
 function Trace({ run }: { run: Run }) {
   const { result, input, at, finishedAt, trigger } = run;
   const checks = sourceChecks(run.id);
-  const snapshot = !trigger && result && reports(run.id)[0];
+  const snapshot = !trigger && result && savedReport(run.id)?.report;
   const tool = typeof trigger === "object" && trigger.tool;
   const toolCount = run.steps.reduce((n, step) => n + (step.tools?.length ?? 0), 0);
   const companies = result?.companies ?? input?.companies.length;
@@ -198,18 +208,34 @@ function Trace({ run }: { run: Run }) {
               <span className="badge">Agent</span>
             </h3>
             <p>{stepStatus(step, run)}</p>
+            {step.model && (
+              <p>
+                {step.model}
+                {step.turns ? " · " + step.turns + " model turns" : ""}
+              </p>
+            )}
             {step.tools?.map((call, i) => (
               <div className="tool-call" key={i}>
                 <strong>
                   <Wrench /> <code>{call.name}</code>
                 </strong>
-                <span className={"badge " + (call.error ? "failed" : "complete")}>
-                  {call.error ? "Failed" : "Tool call"}
-                </span>
+                <ToolStatus call={call} />
                 <small>{duration(call.finishedAt - call.startedAt)}</small>
                 <p>
-                  <code>{call.artifact}</code>
-                  {call.result && " · " + watchlistSummary(call.result)}
+                  {call.batch ? (
+                    <>
+                      {call.batch.read} of {call.batch.total} read · {call.batch.requests}{" "}
+                      {call.batch.requests === 1 ? "request" : "requests"}
+                      {call.batch.failed > 0 && " · " + call.batch.failed + " failed"}
+                      {call.batch.unavailable > 0 && " · " + call.batch.unavailable + " skipped"}
+                    </>
+                  ) : (
+                    <>
+                      <code>{call.artifact}</code>
+                      {call.bytes !== undefined && " · " + call.bytes.toLocaleString("en-US") + " bytes"}
+                      {call.result && " · " + watchlistSummary(call.result)}
+                    </>
+                  )}
                 </p>
                 {call.error && <p className="trace-error">{call.error}</p>}
               </div>
@@ -256,6 +282,7 @@ function Trace({ run }: { run: Run }) {
       {Array.from(checks, ([index, entries]) => (
         <SourceChecks
           key={run.id + index}
+          id={"sources-" + index}
           checks={entries}
           step={run.steps.length > 1 ? "Step " + (index + 1) + " · " + run.steps[index].agent : undefined}
           period={period}
