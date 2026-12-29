@@ -14,15 +14,19 @@
     "eve:build": "tsx scripts/validate.ts --schedules && cd agents/molly && eve build --skip-sandbox-prewarm"
   },
   "dependencies": {
+    "@vercel/blob": "^3.0.1",
     "@vercel/connect": "2.9.2",
     "ai": "^7.1.4",
     "cheerio": "1.2.0",
     "croner": "11.2.0",
+    "csv-parse": "^7.0.3",
     "eve": "^1.18.0",
     "geist": "1.5.1",
     "ipaddr.js": "2.3.0",
+    "jose": "^6.3.1",
     "lucide-react": "0.577.0",
     "next": "16.5.3",
+    "postgres": "^4.4.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-markdown": "10.1.0",
@@ -30,6 +34,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^24",
     "@types/react": "^19",

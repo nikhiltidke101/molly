@@ -33,19 +33,9 @@ small { display: block; font-size: 12px; font-weight: 400; color: var(--sub); }
 .wrap { width: min(1080px, 91%); margin: auto; }
 main { padding: 8px 0 80px; }
 svg { width: 17px; height: 17px; }
-header { background: white; border-bottom: 1px solid var(--border); }
-.brand, .row, .topbar, nav, nav a, .local, .actions, .button, .eyebrow, .search, summary, .back, .group-title a, .record-name, .issue-toggle { display: flex; align-items: center; gap: 9px; }
+.row, .actions, .button, .eyebrow, .search, summary, .back, .group-title a, .record-name, .issue-toggle { display: flex; align-items: center; gap: 9px; }
 .row { justify-content: space-between; gap: 18px; }
-.topbar { height: 71px; gap: 65px; }
-.brand { font-size: 25px; font-weight: 690; letter-spacing: -1.2px; }
-.brand span { width: 34px; height: 34px; background: url("./icon.svg") center/contain no-repeat; }
-nav { height: 100%; gap: 32px; }
-nav a { position: relative; height: 100%; font-weight: 520; color: var(--sub); }
-nav a[aria-current], nav a:hover { color: var(--ink); }
-nav a[aria-current] svg, .text-link, .empty a { color: var(--accent); }
-nav a[aria-current]::after { content:""; position:absolute; bottom:-1px; width:100%; height:2px; background:#fa5723; }
-.local { margin-left: auto; color: var(--sub); font-size: 13px; }
-.local i { width: 7px; height: 7px; background: #299262; box-shadow: 0 0 0 4px #e6f5ea; border-radius: 50%; }
+.text-link, .empty a { color: var(--accent); }
 .heading { margin: 34px 0 17px; }
 .top { margin-bottom: 24px; }
 .feature { position: relative; isolation: isolate; overflow: hidden; border: 1px solid #eed7c7; border-radius: 16px; background: linear-gradient(106deg,#fff9f1,#fff2e4 74%,#ffeedc); }
@@ -222,7 +212,6 @@ a.record:hover>svg { color:var(--accent); }
   .run-history { grid-template-columns:255px minmax(0,1fr); gap:16px; }
 }
 @media(max-width:900px) {
-  .topbar { gap:30px; }
   .feature-content { padding:26px; width:60%; }
   .illustration { width:42%; }
   .reader,.run-history { display:block; }
@@ -235,9 +224,6 @@ a.record:hover>svg { color:var(--accent); }
   .run-list { position:static; max-height:192px; margin-bottom:16px; }
 }
 @media(max-width:680px) {
-  .local,header nav svg { display:none; }
-  .topbar { justify-content:space-between; height:62px; gap:10px; }
-  nav { gap:20px; }
   .brand { font-size:22px; gap:6px; }
   .brand span { width:29px; height:29px; }
   h1 { font-size:24px; letter-spacing:-.9px; }
