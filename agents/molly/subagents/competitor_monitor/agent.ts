@@ -24,6 +24,7 @@ export default defineAgent({
   description: "Research the attached competitor watchlist and report evidence-backed updates.",
   model,
   reasoning: "high",
+  tool: false,
   defaultTools: false,
 });
 
