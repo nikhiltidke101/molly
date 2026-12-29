@@ -43,7 +43,7 @@ test("Store keeps old evidence after replacement, supports keyboard inspection a
   }
   await page.goto("/store");
   await upload(page, "broken.json", "{");
-  await expect(page.getByRole("alert")).toContainText("invalid JSON");
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("invalid JSON");
   await page.getByRole("button", { name: "List view" }).press("Enter");
   await page.getByRole("searchbox", { name: "Search files" }).fill("ranking");
   await expect(page.getByRole("link", { name: /ranking.csv/ })).toHaveCount(1);
