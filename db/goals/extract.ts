@@ -77,3 +77,5 @@ export function candidates(
   }
   return result;
 }
+
+export { fields, number as numericValue };
