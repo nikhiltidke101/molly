@@ -20,6 +20,7 @@ test("Store keeps old evidence after replacement, supports keyboard inspection a
   await page.getByText("Version history").click();
   await expect(page.getByRole("link", { name: "Version 1" })).toHaveAttribute("href", firstLink!);
   await page.getByRole("link", { name: "Version 1" }).click();
+  await expect(page.getByRole("cell", { name: "Glean" })).toBeVisible();
   const row = page.getByRole("button", { name: "Row 18" });
   await row.press("Enter");
   const panel = page.getByRole("dialog", { name: "Source evidence" });
