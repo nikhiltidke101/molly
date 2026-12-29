@@ -1,0 +1,58 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { applyCommand, readGoals, submitProposal } from "../db/goals";
+import { isolate, owner, recommendation } from "./goal-fixtures";
+
+test("approval is separate, concurrent decisions are exclusive and tasks do not change measurements", async t => {
+  isolate(t);
+  const proposal = await recommendation();
+  const match = await submitProposal(proposal);
+  const ids = { goalId: match.goalId!, playId: match.playId! };
+  const current = async () => (await readGoals()).goals[0];
+  await owner({ type: "goalDecision", goalId: ids.goalId, approve: true });
+  assert.equal((await current()).plays[0].status, "proposed");
+  const decision = { type: "playDecision" as const, ...ids, approve: true };
+  await Promise.all([owner(decision), owner(decision)]);
+  assert.equal((await current()).activity.filter(e => e.message === "Approved " + proposal.play.title).length, 1);
+  const task = { type: "toggle" as const, ...ids, revision: 0, index: 0, done: true };
+  await assert.rejects(applyCommand("agent", task), /owner/);
+  await owner(task);
+  assert.equal((await current()).plays[0].status, "monitoring");
+  assert.deepEqual((await current()).observations, []);
+  await owner({ ...task, revision: 1, done: false });
+  assert.equal((await current()).plays[0].status, "in-progress");
+  const second = { ...proposal.play, title: "Another play" };
+  await owner({ type: "play", goalId: ids.goalId, play: second });
+  const playId = (await current()).plays[0].id;
+  const race = await Promise.allSettled([owner({ ...decision, playId, approve: false }), owner({ ...decision, playId })]);
+  assert.equal(race.filter(r => r.status === "fulfilled").length, 1);
+  assert.equal((await current()).status, "active");
+});
+
+test("stale, rejected and unapproved checklist changes leave existing tasks untouched", async t => {
+  isolate(t);
+  const proposal = await recommendation();
+  const match = await submitProposal(proposal);
+  const ids = { goalId: match.goalId!, playId: match.playId! };
+  const play = async () => (await readGoals()).goals[0].plays[0];
+  await owner({ type: "goalDecision", goalId: ids.goalId, approve: true });
+  await owner({ type: "playDecision", ...ids, approve: true });
+  const suggested = { ...proposal, recommendationId: "new", play: { ...proposal.play, tasks: ["Publish"] } };
+  const result = await submitProposal(suggested);
+  assert.equal((await play()).tasks.length, 1);
+  const decision = { type: "changeDecision" as const, ...ids, changeId: result.changeId!, approve: true };
+  await assert.rejects(applyCommand("agent", decision), /owner/);
+  await owner({ type: "toggle", ...ids, revision: 0, index: 0, done: true });
+  await assert.rejects(owner(decision), /checklist changed/);
+  await owner({ ...decision, approve: false });
+  assert.equal((await play()).tasks.length, 1);
+  const updated = await submitProposal({ ...suggested, recommendationId: "new2" });
+  await owner({ ...decision, changeId: updated.changeId! });
+  await owner({ ...decision, changeId: updated.changeId! });
+  const tasks = (await play()).tasks;
+  assert.equal(tasks.length, 2);
+  assert.equal(tasks[0].done, true);
+  const reorder = await submitProposal({ ...suggested, recommendationId: "new3", checklist: tasks.toReversed() });
+  await owner({ ...decision, changeId: reorder.changeId!, approve: false });
+  assert.deepEqual((await play()).tasks, tasks);
+});
