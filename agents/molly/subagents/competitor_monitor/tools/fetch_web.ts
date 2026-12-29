@@ -132,7 +132,16 @@ export function webTool(session?: Session) {
               const link = URL.parse($(el).attr("href")!, url);
               if (link && /^https?:$/.test(link.protocol)) $(el).after(" " + link.href + " ");
             });
-            const text = $.root().text().replace(/\s+/g, " ").trim().slice(0, 4500);
+            $("h1,h2,h3,h4,p,time,a").before(" ").after(" ");
+            // Keep entries separate so an older item cannot borrow a neighboring date.
+            $("article,li,tr").before("\u001e").after("\u001e");
+            const text = $.root()
+              .text()
+              .split("\u001e")
+              .map((part) => part.replace(/\s+/g, " ").trim())
+              .filter(Boolean)
+              .join("\n")
+              .slice(0, 4500);
             if (!text) throw new PageError("Empty page.");
             page.url = url;
             page.text = text;
@@ -144,6 +153,7 @@ export function webTool(session?: Session) {
             tool: "fetch_web",
             site,
             requests: http,
+            evidence: page.url && page.text ? { url: page.url, text: page.text } : undefined,
             startedAt,
             durationMs: Date.now() - startedAt,
             reader: http.length ? "http" : "skipped",
