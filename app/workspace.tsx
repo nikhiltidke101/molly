@@ -32,7 +32,7 @@ export function Workspace({ children,chats,counts }:NavData & {children:React.Re
         setDrawer(matchMedia("(max-width: 760px)").matches);
         requestAnimationFrame(()=>input.current?.focus());
       }
-      if(e.key==="Escape"){
+      if(e.key==="Escape"&&!document.querySelector("dialog[open]")){
         setDrawer(false);
         setSearch("");
         open.current?.focus();
