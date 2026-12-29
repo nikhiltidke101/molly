@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { blueprint, blueprintSchema, subagents, nextRun, scheduleLabel } from "../agents/molly/blueprints";
+import { blueprint, blueprintSchema, nextRun, scheduleLabel } from "../agents/molly/blueprints";
 import { reportFindings } from "../app/reports/[slug]/tracker";
 import { fixture, read, write } from "./model";
 import {
@@ -202,8 +202,9 @@ test("schedules belong to blueprints, with one Eve timer per scheduled plan and 
   assert.throws(() => blueprintSchema.parse({ ...plan, steps: [{ ...plan.steps[0], schedule }] }));
 });
 
-test("the model reads the JSON, selects its own tools and writes Markdown verbatim", async (t) => {
+test("the model reads the JSON, selects its own tools and saves only evidence-backed Markdown", async (t) => {
   temporaryDatabase(t);
+  const date = new Date(Date.now() - 60_000).toISOString();
   const doc = "# My own report\n\nA custom outline, with [evidence](https://linear.app/launch).\n";
   const model = fixture(
     read,
@@ -213,7 +214,7 @@ test("the model reads the JSON, selects its own tools and writes Markdown verbat
         company: "Linear",
         url: "https://linear.app/launch",
         title: "Agent selected this item",
-        date: "Yesterday",
+        date,
       },
     ]),
   );
@@ -224,14 +225,18 @@ test("the model reads the JSON, selects its own tools and writes Markdown verbat
       record({ method: "GET", url: "https://" + site, startedAt: Date.now(), durationMs: 5, status: 200 });
       return {
         url: "https://" + site,
-        html: '<article><h2><a href="/launch">No matching keywords</a></h2><time datetime="2026-01-05">Jan</time></article>',
+        html:
+          '<article><h2><a href="/launch">Agent selected this item</a></h2><time datetime="' +
+          date +
+          '">Jan</time></article>',
       };
     },
   });
-  assert.equal(markdown, doc);
+  assert.match(markdown, /Agent selected this item/);
+  assert.doesNotMatch(markdown, /My own report/);
   const saved = savedReport(report.id)!;
-  assert.equal(saved.markdown, doc);
-  assert.equal(saved.run.result?.title, "My own report");
+  assert.equal(saved.markdown, markdown);
+  assert.match(saved.run.result?.title ?? "", /^Competitor updates/);
   assert.equal(saved.run.trigger, "dashboard");
   assert.equal(saved.run.steps[0].turns, 3);
   assert.deepEqual(
@@ -245,25 +250,30 @@ test("the model reads the JSON, selects its own tools and writes Markdown verbat
     { company: "Linear", title: "Agent selected this item", url: "https://linear.app/launch" },
   ]);
   assert.match(JSON.stringify(model.doStreamCalls[1].prompt), /linear.app\/changelog/);
-  assert.match(JSON.stringify(model.doStreamCalls[2].prompt), /No matching keywords/);
+  assert.match(JSON.stringify(model.doStreamCalls[2].prompt), /Agent selected this item/);
   assert.equal(model.doStreamCalls.length, 3);
 });
 
-test("the agent receives its prompt, rereads its knowledge and can skip fetches", async (t) => {
+test("the agent receives its prompt, rereads its knowledge and cannot skip fetches", async (t) => {
   temporaryDatabase(t);
-  const model = fixture(read, write("# First"), read, write("# Second"));
-  const readPage = async () => {
-    throw new Error("no requests permitted");
-  };
-  const first = await runBlueprint("competitor-monitor", { model, read: readPage });
+  const model = fixture(
+    read,
+    write("# First"),
+    "Stopped",
+    read,
+    ["fetch_web", { urls: ["example.org"] }],
+    write("# Second"),
+  );
+  const readPage = async (site: string) => ({ url: "https://" + site, html: "<h1>News</h1>" });
+  await assert.rejects(runBlueprint("competitor-monitor", { model, read: readPage }), /Fetch at least one/);
   writeFileSync(watchlistArtifact, JSON.stringify([{ name: "Beta", sources: { web: ["example.org"] } }]));
   const second = await runBlueprint("competitor-monitor", { model, read: readPage });
-  assert.ok(JSON.stringify(model.doStreamCalls[2].prompt).includes(JSON.stringify(instructions)));
-  assert.match(JSON.stringify(model.doStreamCalls[3].prompt), /Beta/);
-  assert.equal(savedReport(first.report.id)?.markdown, "# First");
-  assert.equal(second.markdown, "# Second");
+  assert.ok(JSON.stringify(model.doStreamCalls[3].prompt).includes(JSON.stringify(instructions)));
+  assert.match(JSON.stringify(model.doStreamCalls[4].prompt), /Beta/);
+  assert.equal(reportCount(), 1);
+  assert.match(second.markdown, /1 of 1 watchlist/);
   assert.equal(second.report.companies[0].name, "Beta");
-  assert.equal(sourceChecks(second.report.id).size, 0);
+  assert.equal(sourceChecks(second.report.id).size, 1);
 });
 
 test("no implicit save on plain text, missing input, path escapes or fabricated evidence", async (t) => {
@@ -292,19 +302,22 @@ test("no implicit save on plain text, missing input, path escapes or fabricated 
 test("scheduled runs use the model and earlier steps hand off without publishing", async (t) => {
   temporaryDatabase(t);
   const { plan } = blueprint("competitor-monitor");
-  const model = fixture("A handoff in the agent's words", read, write("# Final"));
-  t.mock.method(subagents.competitor_monitor.model, "doStream", model.doStream);
+  const model = fixture("A handoff in the agent's words", read, ["fetch_web", { urls }], write("# Final"));
   writeFileSync(
     "blueprints/competitor-monitor.yaml",
     JSON.stringify({ ...plan, steps: [...plan.steps, ...plan.steps] }),
   );
-  await scheduledBlueprint(plan.name, plan.schedule!).run();
+  await runBlueprint(plan.name, {
+    trigger: "scheduled",
+    model,
+    read: async (site) => ({ url: "https://" + site, html: "<h1>News</h1>" }),
+  });
   assert.ok(!JSON.stringify(model.doStreamCalls[0].tools).includes("write_artifact"));
   assert.match(JSON.stringify(model.doStreamCalls[1].prompt), /A handoff/);
   const [run] = runs();
   assert.equal(run.trigger, "scheduled");
   assert.equal(run.steps.length, 2);
-  assert.equal(savedReport(run.id)?.markdown, "# Final");
+  assert.match(savedReport(run.id)?.markdown ?? "", /2 of 2 watchlist/);
   assert.equal(reportCount(), 1);
 });
 
@@ -318,6 +331,7 @@ test("the agent can recover from an unavailable source without exposing provider
       throw new PageError("HTTP 403");
     },
   });
+  assert.match(savedReport(report.id)!.markdown, /Insufficient evidence/);
   const checks = sourceChecks(report.id).get(0)!;
   assert.equal(checks.length, 2);
   assert.match(JSON.stringify(checks), /HTTP 403/);
@@ -361,30 +375,41 @@ test("the web tool accepts HTTPS for a bare watchlist address and still checks t
 
 test("the web tool skips unlisted URLs without making a request", async (t) => {
   temporaryDatabase(t);
-  const model = fixture(read, ["fetch_web", { urls: ["unknown.example"] }], write("# Limited coverage"));
+  const model = fixture(
+    read,
+    ["fetch_web", { urls: ["unknown.example"] }],
+    write("# Limited coverage"),
+    "Stopped",
+  );
   const reader = t.mock.fn(async () => {
     throw new Error("Unexpected request");
   });
-  const { report } = await runBlueprint("competitor-monitor", { model, read: reader });
+  await assert.rejects(runBlueprint("competitor-monitor", { model, read: reader }), /Fetch at least one/);
   assert.equal(reader.mock.callCount(), 0);
-  assert.equal(sourceChecks(report.id).get(0)?.[0].requests?.length, 0);
+  assert.equal(sourceChecks(runs()[0].id).get(0)?.[0].requests?.length, 0);
   assert.match(JSON.stringify(model.doStreamCalls[2].prompt), /exact web address/);
-  assert.equal(reportFindings(report).length, 0);
+  assert.equal(reportCount(), 0);
 });
 
 test("a rejected reference can be corrected before the one successful publication", async (t) => {
   temporaryDatabase(t);
   const model = fixture(
     read,
-    write("Invalid", [{ company: "A", title: "Fake", url: "https://unverified.org/" }]),
+    ["fetch_web", { urls }],
+    write("Invalid", [
+      { company: "A", title: "Fake", url: "https://unverified.org/", date: new Date().toISOString() },
+    ]),
     write("# No evidence"),
   );
-  const { report } = await runBlueprint("competitor-monitor", { model });
+  const { report } = await runBlueprint("competitor-monitor", {
+    model,
+    read: async (site) => ({ url: "https://" + site, html: "<h1>News</h1>" }),
+  });
   const saved = savedReport(report.id)!;
-  assert.equal(saved.markdown, "# No evidence");
+  assert.match(saved.markdown, /No verified/);
   assert.equal(reportCount(), 1);
-  assert.match(saved.run.steps[0].tools?.[1].error ?? "", /Invalid evidence/);
-  assert.equal(saved.run.steps[0].tools?.[2].error, undefined);
+  assert.match(saved.run.steps[0].tools?.[2].error ?? "", /Invalid evidence/);
+  assert.equal(saved.run.steps[0].tools?.[3].error, undefined);
 });
 
 test("read_artifact handles arbitrary JSON and refuses path escapes, symlinks and unsupported files", (t) => {

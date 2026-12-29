@@ -10,11 +10,14 @@ import {
   type Blueprint,
   type BlueprintSchedule,
 } from "./blueprints";
-import { catchUpWindow, summary, type Company, type Report, type ReportWindow } from "./reports";
-import { lastSuccessEnd, saveChecks, saveReport, saveRun, type Run, type StepTrace } from "../../db/runs";
+import { reportWindow, summary, type Company, type Report, type ReportWindow } from "./reports";
+import { saveChecks, saveReport, saveRun, type Run, type StepTrace } from "../../db/runs";
 import type { SourceCheck, Trigger } from "./trace";
 
-type RunOptions = {
+export type RunOptions = {
+  id?: string;
+  // The workspace owns publication. Persist each event before the next model turn.
+  onRun?: (run: Run, checks: SourceCheck[]) => Promise<void>;
   read?: Parameters<typeof subagents.competitor_monitor.tools>[0]["read"];
   trigger?: Trigger;
   model?: LanguageModel;
@@ -42,6 +45,7 @@ async function runStep(
   previous: string,
   final: boolean,
   options: RunOptions,
+  persist: () => Promise<void>,
 ) {
   const name = trace.agent;
   if (!Object.hasOwn(subagents, name)) throw new Error("Unregistered agent");
@@ -51,12 +55,12 @@ async function runStep(
   let output: { markdown: string; companies: Company[] } | undefined;
   const tools = agent.tools({
     checks,
+    window,
     pages: [],
     read: options.read,
     record(call, companies) {
       (trace.tools ??= []).push(call);
       if (companies && call.result) run.input = { companies, includeX: call.result.profiles > 0 };
-      saveRun(run);
     },
     publish: final
       ? (report) => {
@@ -86,8 +90,9 @@ async function runStep(
     onError: ({ error }) => {
       failure = error;
     },
-    onStepFinish: () => {
+    onStepFinish: async () => {
       trace.turns = (trace.turns ?? 0) + 1;
+      await persist();
     },
   });
   await result.consumeStream();
@@ -105,21 +110,27 @@ export async function runBlueprint(name: string, options?: RunOptions) {
 
 export async function runPlan(plan: Blueprint, { trigger = "direct", ...services }: RunOptions = {}) {
   const run: Run = {
-    id: randomUUID(),
+    id: services.id ?? randomUUID(),
     at: Date.now(),
     blueprint: plan.name,
     trigger,
     version: plan.version,
     steps: plan.steps.map(({ agent }) => ({ agent })),
   };
-  const window = catchUpWindow(lastSuccessEnd(plan.name), run.at, plan.lookbackHours);
+  // Missing a scheduled scan never changes what qualifies for the next daily briefing.
+  const window = reportWindow(run.at);
+  const history: SourceCheck[] = [];
+  let checks: SourceCheck[] = [];
+  async function persist() {
+    if (services.onRun) await services.onRun(structuredClone(run), structuredClone([...history, ...checks]));
+    else saveRun(run);
+  }
   let previous = "";
   try {
     for (const [index, step] of plan.steps.entries()) {
       const trace = run.steps[index];
-      const checks: SourceCheck[] = [];
       trace.startedAt = Date.now();
-      saveRun(run);
+      await persist();
       let result;
       try {
         result = await runStep(
@@ -131,6 +142,7 @@ export async function runPlan(plan: Blueprint, { trigger = "direct", ...services
           previous,
           index === plan.steps.length - 1,
           services,
+          persist,
         );
       } catch (error) {
         trace.error =
@@ -140,7 +152,9 @@ export async function runPlan(plan: Blueprint, { trigger = "direct", ...services
         throw error;
       } finally {
         trace.finishedAt = Date.now();
-        if (checks.length) saveChecks(run.id, index, checks);
+        if (!services.onRun && checks.length) saveChecks(run.id, index, checks);
+        history.push(...checks);
+        checks = [];
       }
       if (!result.output) {
         previous = result.handoff;
@@ -157,14 +171,15 @@ export async function runPlan(plan: Blueprint, { trigger = "direct", ...services
         agents: run.steps.map((s) => s.agent),
       };
       trace.signals = summary(report).count;
-      saveReport(run, report, markdown);
+      if (services.onRun) await persist();
+      else saveReport(run, report, markdown);
       return { report, markdown };
     }
     throw new ArtifactError("The blueprint did not produce a report.");
   } catch (error) {
     run.error = run.steps.find((step) => step.error)?.error ?? "Could not save the report.";
     run.finishedAt = Date.now();
-    saveRun(run);
+    await persist();
     throw error;
   }
 }

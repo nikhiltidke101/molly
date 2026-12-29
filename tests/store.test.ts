@@ -10,7 +10,7 @@ import { migrations } from "../db/migrations";
 import { runBlueprint } from "../agents/molly/run";
 import { lastSuccessEnd, runs } from "../db/runs";
 import { knowledge } from "../agents/molly/subagents/competitor_monitor/agent";
-import { catchUpWindow, maxCatchUpHours, reportWindow } from "../agents/molly/reports";
+import { reportWindow } from "../agents/molly/reports";
 
 function temporaryDatabase(t: TestContext, entries: unknown[] = []) {
   const old = process.env.MOLLY_DATA_DIR;
@@ -112,33 +112,24 @@ test("accounts and signals are keyed by domain, URL and content hash", (t) => {
   db.close();
 });
 
-test("the catch-up window reaches back a missed day and stops at a week", () => {
-  const end = Date.parse("2026-12-21T03:30:00Z");
-  assert.deepEqual(catchUpWindow(undefined, end), reportWindow(end));
-  // A watermark inside the normal lookback changes nothing.
-  assert.deepEqual(catchUpWindow(end - 3 * 3_600_000, end), reportWindow(end));
-  assert.equal(catchUpWindow(end - 3 * 86_400_000, end).start, end - 3 * 86_400_000);
-  assert.equal(catchUpWindow(end - 30 * 86_400_000, end).start, end - maxCatchUpHours * 3_600_000);
-  // A clock that moved backwards cannot open a future window.
-  assert.deepEqual(catchUpWindow(end + 86_400_000, end), reportWindow(end));
-});
-
-test("a run after a sleeping Mac catches up and then returns to daily windows", async (t) => {
+test("a run after a sleeping Mac keeps the 24-hour window despite a stale watermark", async (t) => {
   const file = temporaryDatabase(t, [
     { name: "Linear", domain: "linear.app", sources: { web: ["linear.app/changelog"] } },
   ]);
   const threeDaysAgo = Date.now() - 3 * 86_400_000;
   runs();
   seedWatermark(file, threeDaysAgo);
-  const model = fixture(read, write("# A"), read, write("# B"));
-  const { report } = await runBlueprint("competitor-monitor", { model });
-  assert.ok(report.window!.start <= threeDaysAgo);
+  const fetch = ["fetch_web", { urls: ["linear.app/changelog"] }] as const;
+  const model = fixture(read, fetch, write("# A"), read, fetch, write("# B"));
+  const readPage = async (site: string) => ({ url: "https://" + site, html: "<h1>News</h1>" });
+  const { report } = await runBlueprint("competitor-monitor", { model, read: readPage });
+  assert.deepEqual(report.window, reportWindow(report.at));
   assert.match(
     JSON.stringify(model.doStreamCalls[0].prompt),
-    new RegExp(new Date(threeDaysAgo).toISOString()),
+    new RegExp(new Date(report.window!.start).toISOString()),
   );
   assert.ok(lastSuccessEnd("competitor-monitor")! >= report.at);
 
-  const second = (await runBlueprint("competitor-monitor", { model })).report;
+  const second = (await runBlueprint("competitor-monitor", { model, read: readPage })).report;
   assert.equal(second.window!.start, second.at - 86_400_000);
 });

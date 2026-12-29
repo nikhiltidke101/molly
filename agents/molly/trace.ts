@@ -50,6 +50,7 @@ export type SourceCheck = {
   tool?: FetchTool;
   warning?: string;
   site: string;
+  evidence?: { url: string; text: string };
   startedAt?: number;
   durationMs?: number;
   // Earlier snapshots lack request details. An empty array means no HTTP calls were recorded.
