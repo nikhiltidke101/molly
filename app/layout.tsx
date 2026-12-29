@@ -1,3 +1,4 @@
+import { requireOwner } from "@/lib/owner";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { GeistSans } from "geist/font/sans";
@@ -12,6 +13,7 @@ export const metadata: Metadata = {
 };
 
 async function Shell({ children }: { children: React.ReactNode }) {
+  await requireOwner();
   return <Workspace {...await navigationData()}>{children}</Workspace>;
 }
 
