@@ -43,7 +43,7 @@ function WorkspaceLink({
   );
 }
 
-export function Actionables({ reportId, findings }: { reportId: string; findings: Finding[] }) {
+export function Actionables({ reportId, reportUrl, findings }: { reportId: string; reportUrl?: string; findings: Finding[] }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [index, setIndex] = useState(0);
   const [action, setAction] = useState("");
@@ -104,7 +104,7 @@ export function Actionables({ reportId, findings }: { reportId: string; findings
         const doc = googleLink(brief, "document");
         if (brief && !doc) return setMessage("Fix or clear the Google Doc URL first.");
         if (!action.trim()) return setMessage("Enter a follow-up to copy.");
-        const report = new URL("/reports/" + encodeURIComponent(reportId), location.origin);
+        const report = new URL(reportUrl ?? "/reports/" + encodeURIComponent(reportId), location.origin);
         await navigator.clipboard.writeText(proposedRow(action, findings[index], doc, report.href));
         setMessage("Row copied. Paste into column A of the next empty row in Sheets.");
       }
