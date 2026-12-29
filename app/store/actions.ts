@@ -23,7 +23,7 @@ export async function upload(form: FormData) {
   }
   try {
     const item = await saveItem({ name: file.name, text, kind: "document", format });
-    revalidatePath("/store");
+    revalidatePath("/", "layout");
     return { name: item.name, version: item.version, versionId: item.versionId };
   } catch (error) {
     return { error: error instanceof StoreInputError ? error.message : "Upload failed. Please try again." };

@@ -97,3 +97,17 @@ test("run and reply keys are idempotent and public captures stay tied to their r
   assert.equal((await listItems()).length, 3);
   assert.deepEqual((await readVersion("reply-1"))?.citations, run.citations);
 });
+
+test("a failed object write or metadata commit cannot expose a broken item",async t=>{
+  isolate(t);
+  await listSummaries();
+  const {DatabaseSync}=await import("node:sqlite");
+  const db=new DatabaseSync(join(process.env.MOLLY_DATA_DIR!,"workspace.sqlite"));
+  t.after(()=>db.close());
+  for(const name of ["objects","store"]){
+    db.exec("CREATE TRIGGER simulate_error BEFORE INSERT ON records WHEN NEW.collection='"+name+"' BEGIN SELECT RAISE(ABORT,'test failure'); END");
+    await assert.rejects(saveItem({...csv,text:"company,visits\nGlean,100"}),/test failure/);
+    assert.deepEqual(await listSummaries(),[]);
+    db.exec("DROP TRIGGER simulate_error");
+  }
+});

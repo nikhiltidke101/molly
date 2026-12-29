@@ -111,7 +111,16 @@ export async function saveItem(input: SaveItem): Promise<StoreItem> {
   const blob = randomUUID();
   const versionId = key ?? blob;
   const body = { text, sources, citations };
-  await putText(blob, JSON.stringify(body));
+  const encoded=JSON.stringify(body);
+  await putText(blob,encoded);
+  // A timed-out DB commit may already have succeeded. Clean up only if we
+  // know this object has never been offered to the index transaction.
+  try {
+    if (await getText(blob) !== encoded) throw new Error("Private file verification failed.");
+  } catch (error) {
+    await deleteText(blob).catch(() => {});
+    throw error;
+  }
   // Advance the version and expose the new object in one transaction, only
   // after the write succeeds. Concurrent retries always reuse the winning ID.
   const index = await update<Entry[]>("store", "versions", (entries = []) => {
