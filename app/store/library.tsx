@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useRef, useState, useSyncExternalStore, useTransition } from "react";
 import Link from "next/link";
 import {
   ChartColumn, FileJson, FileText, LayoutGrid, List, MessageSquareText,
@@ -9,6 +9,8 @@ import {
 import type { StoreSummary } from "@/lib/store";
 import { upload } from "./actions";
 import styles from "./store.module.css";
+
+const subscribe = () => () => {};
 
 const types = {
   csv: { label: "Table", icon: Table2 },
@@ -55,6 +57,7 @@ function FileCard({ item }: { item: StoreSummary }) {
 }
 
 export function Library({ files, initialQuery }: { files: StoreSummary[]; initialQuery: string }) {
+  const ready = useSyncExternalStore(subscribe, () => true, () => false);
   const picker = useRef<HTMLInputElement>(null);
   const [filter, setFilter] = useState("all");
   const [query, setQuery] = useState(initialQuery);
@@ -94,9 +97,9 @@ export function Library({ files, initialQuery }: { files: StoreSummary[]; initia
             <Search />
             <input type="search" aria-label="Search files" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search files" />
           </label>
-          <input type="file" hidden ref={picker} accept=".md,.csv,.json" aria-label="Choose a file"
-            onChange={(event) => { submit(event.target.files?.[0]); event.target.value = ""; }} />
-          <button className={styles.primary} type="button" onClick={() => picker.current?.click()} disabled={pending}>
+          {ready && <input type="file" hidden ref={picker} accept=".md,.csv,.json" aria-label="Choose a file"
+            onChange={(event) => { submit(event.target.files?.[0]); event.target.value = ""; }} />}
+          <button className={styles.primary} type="button" onClick={() => picker.current?.click()} disabled={pending || !ready}>
             <Upload /> {pending ? "Uploading…" : "Upload"}
           </button>
         </div>
@@ -138,7 +141,7 @@ export function Library({ files, initialQuery }: { files: StoreSummary[]; initia
           <div className={styles.stack} aria-hidden="true"><Preview type="csv" /><Preview type="report" /><Preview type="md" /></div>
           <h2>Give Molly a reference</h2>
           <p>Upload a Markdown, CSV or JSON file up to 768 KB.<br />Reports and saved replies will appear here too.</p>
-          <button className={styles.secondary} onClick={() => picker.current?.click()} disabled={pending}>
+          <button className={styles.secondary} onClick={() => picker.current?.click()} disabled={pending || !ready}>
             <Upload /> Upload your first file
           </button>
         </div>
