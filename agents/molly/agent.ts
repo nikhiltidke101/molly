@@ -1,8 +1,8 @@
 import { defineAgent } from "eve";
-import { chatgpt } from "eve/models/openai";
+import { model } from "../../lib/model";
 
 export default defineAgent({
-  model: chatgpt("gpt-6-luna-fast"),
+  model,
   reasoning: "high",
   defaultTools: false,
 });

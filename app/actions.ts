@@ -1,11 +1,13 @@
 "use server";
 
+import { requireOwner } from "@/lib/owner";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { runBlueprint } from "@/agents/molly/run";
 import { ArtifactError } from "@/agents/molly/artifacts";
 
 export async function startBlueprint(blueprint: string) {
+  await requireOwner();
   let id;
   try {
     id = (await runBlueprint(blueprint, { trigger: "dashboard" })).report.id;

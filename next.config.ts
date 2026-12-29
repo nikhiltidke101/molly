@@ -1,8 +1,10 @@
+import { withEve } from "eve/next";
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   devIndicators: false,
-  serverExternalPackages: ["eve"],
+  serverExternalPackages: ["eve", "postgres"],
+  outputFileTracingIncludes: { "/*": ["./artifacts/*.json", "./blueprints/*.yaml"] },
   redirects() {
     return [{ source: "/report/:path*", destination: "/reports/:path*", permanent: true }];
   },
@@ -21,4 +23,6 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+export default process.env.VERCEL || process.env.MOLLY_EVE === "1"
+  ? withEve(nextConfig, { agents: { molly: "./agents/molly" } })
+  : nextConfig;

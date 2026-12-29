@@ -10,7 +10,7 @@ export const requestSchema = z.object({
 export type ResearchRequest = z.infer<typeof requestSchema>;
 export const citationSchema = z.object({
   versionId:z.string().min(1).max(160),
-  locator:z.string().regex(/^(?:(?:md|web):[1-9]\d*|csv:(?:[2-9]|[1-9]\d+)|json:\/.*)$/),
+  locator:z.string().regex(/^(?:(?:md|web):[1-9]\d*|csv:(?:[2-9]|[1-9]\d+)|json:(?:\/[\s\S]*)?)$/),
 });
 export type EvidenceRef = z.infer<typeof citationSchema>;
 export type ResearchResult = {
