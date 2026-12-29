@@ -1,3 +1,4 @@
+import { io } from "next/cache";
 import { randomUUID } from "node:crypto";
 import { Children, type ReactNode } from "react";
 import Link from "next/link";
@@ -59,6 +60,7 @@ export default async function ChatPage({
   params: Promise<{ id?: string[] }>;
   searchParams: Promise<{ q?: string }>;
 }) {
+  await io();
   await requireOwner();
   const { id } = await params;
   const q = (await searchParams).q;
