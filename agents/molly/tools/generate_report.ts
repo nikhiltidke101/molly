@@ -1,15 +1,9 @@
 import { defineTool } from "eve/tools";
-import { z } from "zod";
-import { runBlueprint } from "../run";
+import { requestSchema } from "../../../lib/contracts";
 
+// The channel can prepare a proposal. Only an authenticated owner action can dispatch it.
 export default defineTool({
-  description:
-    "Run a complete Molly blueprint and save its final report. Defaults to the competitor monitor.",
-  inputSchema: z.strictObject({ blueprint: z.string().optional() }),
-  async execute({ blueprint = "competitor-monitor" }) {
-    const { report, markdown } = await runBlueprint(blueprint, {
-      trigger: { tool: "generate_report" },
-    });
-    return { reportId: report.id, report: markdown };
-  },
+  description:"Propose a specialist run for the owner to review in Chat. This does not start work.",
+  inputSchema:requestSchema,
+  async execute(request){return {requiresOwnerApproval:true,request}}
 });

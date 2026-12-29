@@ -24,5 +24,5 @@ const nextConfig: NextConfig = {
 };
 
 export default process.env.VERCEL || process.env.MOLLY_EVE === "1"
-  ? withEve(nextConfig, { agents: { molly: "./agents/molly" } })
+  ? withEve(nextConfig, { eveRoot: "./agents/molly" })
   : nextConfig;
